@@ -16,6 +16,17 @@ struct CacheCleaner {
 
 	private static let didPurgeImageCachesForResizingKey = "didPurgeImageCachesForResizing-2026-03-30"
 
+	/// Files and folders removed every three days. Favicons are deliberately excluded so
+	/// site icons download once; offline article assets live in Application Support, never Caches.
+	static func periodicPurgeItems(in cacheDirectory: URL) -> [URL] {
+		[
+			cacheDirectory.appendingPathComponent("Images"),
+			cacheDirectory.appendingPathComponent("FeedURLToIconURLCache.plist"),
+			cacheDirectory.appendingPathComponent("HomePageToIconURLCache.plist"),
+			cacheDirectory.appendingPathComponent("HomePagesWithNoIconURLCache.plist")
+		]
+	}
+
 	static func purgeIfNecessary() {
 
 		purgeImageCachesForResizingIfNeeded()
@@ -28,13 +39,11 @@ struct CacheCleaner {
 		// If the image disk cache hasn't been flushed for 3 days, delete it.
 		// Favicons stay: a saved page's site icon should download once, not every few days.
 		if flushDate.addingTimeInterval(3600 * 24 * 3) < Date() {
-			let tempDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
-			let imagesFolderURL = tempDir.appendingPathComponent("Images")
-			let feedURLToIconURL = tempDir.appendingPathComponent("FeedURLToIconURLCache.plist")
-			let homePageToIconURL = tempDir.appendingPathComponent("HomePageToIconURLCache.plist")
-			let homePagesWithNoIconURL = tempDir.appendingPathComponent("HomePagesWithNoIconURLCache.plist")
+			guard let tempDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+				return
+			}
 
-			for tempItem in [imagesFolderURL, feedURLToIconURL, homePageToIconURL, homePagesWithNoIconURL] {
+			for tempItem in periodicPurgeItems(in: tempDir) {
 				do {
 					logger.info("Removing cache file: \(tempItem.absoluteString)")
 					try FileManager.default.removeItem(at: tempItem)
@@ -57,7 +66,9 @@ private extension CacheCleaner {
 			return
 		}
 
-		let cacheDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
+		guard let cacheDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+			return
+		}
 		let foldersToRemove = [
 			cacheDir.appendingPathComponent("Favicons"),
 			cacheDir.appendingPathComponent("Images"),

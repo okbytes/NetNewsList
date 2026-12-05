@@ -89,6 +89,18 @@ import Testing
 		#expect(first.deletingLastPathComponent().lastPathComponent == "a1")
 	}
 
+	@Test func articleAssetsLiveOutsideCachesAndCacheCleanerPreservesFavicons() {
+		let rootPath = ArticleAssetStore.shared.rootURL.path
+		#expect(rootPath.contains("Application Support"))
+		#expect(!rootPath.contains("/Caches/"))
+
+		let cacheDir = URL(fileURLWithPath: "/tmp/nnl-cache-test", isDirectory: true)
+		let purgedNames = Set(CacheCleaner.periodicPurgeItems(in: cacheDir).map(\.lastPathComponent))
+		#expect(purgedNames.contains("Images"))
+		#expect(!purgedNames.contains("Favicons"))
+		#expect(!purgedNames.contains("ArticleAssets"))
+	}
+
 	private func pngData(width: Int, height: Int) throws -> Data {
 		let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
 		context.setFillColor(CGColor(red: 0.2, green: 0.4, blue: 0.6, alpha: 1))

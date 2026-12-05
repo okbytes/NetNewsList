@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import SQLite3
 import Testing
 import Articles
 import RSParser
@@ -21,6 +22,28 @@ import ArticlesDatabase
 
 	init() {
 		self.database = ArticlesDatabase(databaseFilePath: ":memory:", accountID: "test")
+	}
+
+	@Test func articlesAndStatusesJoinOnlyOnArticleID() async throws {
+		let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+		defer { try? FileManager.default.removeItem(at: directory) }
+
+		let path = directory.appendingPathComponent("articles.sqlite").path
+		let store = ArticlesDatabase(databaseFilePath: path, accountID: "schema-test")
+		_ = await store.fetchUnreadCountAsync(feedID: feedID)
+
+		var connection: OpaquePointer?
+		defer { sqlite3_close(connection) }
+		try #require(sqlite3_open_v2(path, &connection, SQLITE_OPEN_READONLY, nil) == SQLITE_OK)
+		let sql = "SELECT name FROM pragma_table_info('articles') INTERSECT SELECT name FROM pragma_table_info('statuses')"
+		var statement: OpaquePointer?
+		defer { sqlite3_finalize(statement) }
+		try #require(sqlite3_prepare_v2(connection, sql, -1, &statement, nil) == SQLITE_OK)
+		try #require(sqlite3_step(statement) == SQLITE_ROW)
+		let column = try #require(sqlite3_column_text(statement, 0))
+		#expect(String(cString: column) == "articleID")
+		#expect(sqlite3_step(statement) == SQLITE_DONE)
 	}
 
 	@Test func updateWithOtherArticlesKeepsEarlierOnes() async {
