@@ -455,7 +455,8 @@ final class ArticlesTable: DatabaseTable, Sendable {
 
 	// MARK: - Content
 
-	/// IDs of articles in these feeds that have no stored body yet.
+	/// IDs of web articles in these feeds that have no stored body yet.
+	/// Linkless imported articles (`url IS NULL`) are excluded because they have no page to extract.
 	func fetchArticleIDsWithoutContentAsync(_ feedIDs: Set<String>, _ completion: @escaping ArticleIDsCompletionBlock) {
 		guard !feedIDs.isEmpty else {
 			completion(Set<String>())
@@ -463,7 +464,7 @@ final class ArticlesTable: DatabaseTable, Sendable {
 		}
 		queue.runInDatabase { database in
 			let placeholders = NSString.rs_SQLValueList(withPlaceholders: UInt(feedIDs.count))
-			let sql = "select articleID from articles where feedID in \(placeholders) and contentHTML is null;"
+			let sql = "select articleID from articles where feedID in \(placeholders) and contentHTML is null and url is not null and url != '';"
 			guard let resultSet = database.executeQuery(sql, withArgumentsIn: Array(feedIDs)) else {
 				DispatchQueue.main.async {
 					completion(Set<String>())

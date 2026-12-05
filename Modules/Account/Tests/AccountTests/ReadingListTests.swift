@@ -7,6 +7,8 @@ import Foundation
 import CloudKit
 import Testing
 import Articles
+import RSParser
+import SyncDatabase
 @testable import Account
 
 @MainActor struct URLCanonicalizerTests {
@@ -283,6 +285,78 @@ import Articles
 		await #expect(throws: ReadingListError.self) {
 			try await account.importArticle(title: "Empty", content: ReadingListContent(contentHTML: "   "))
 		}
+	}
+
+	@Test func readingListFeedIdentityIsImmutable() {
+		// Changing readingListFeedURL alters every articleID across devices and iCloud.
+		#expect(Account.readingListFeedURL == "netnewslist://reading-list")
+		let account = accountManager.createAccount(type: .cloudKit)
+		defer {
+			accountManager.deleteAccount(account)
+		}
+
+		let feed = account.ensureReadingListFeed()
+		#expect(feed.feedID == "netnewslist://reading-list")
+		#expect(feed.externalID == "netnewslist://reading-list".md5String)
+		#expect(Article.calculatedArticleID(feedID: Account.readingListFeedURL, uniqueID: "https://example.com/post") == "netnewslist://reading-list https://example.com/post".md5String)
+	}
+
+	@Test func pendingExtractionIgnoresLinklessImportedArticlesWithoutContent() async throws {
+		let account = accountManager.createAccount(type: .cloudKit)
+		defer {
+			accountManager.deleteAccount(account)
+		}
+
+		let webArticle = try await account.saveArticle(url: "https://example.com/pending", title: "Pending Web", content: nil)
+		let feed = account.ensureReadingListFeed()
+		let bodylessImport = ParsedItem(syncServiceID: nil,
+										uniqueID: Account.importedArticleUniqueIDPrefix + "bodyless",
+										feedURL: feed.feedID,
+										url: nil,
+										externalURL: nil,
+										title: "Imported Without Body",
+										language: nil,
+										contentHTML: nil,
+										contentText: nil,
+										markdown: nil,
+										summary: nil,
+										imageURL: nil,
+										bannerImageURL: nil,
+										datePublished: Date(),
+										dateModified: nil,
+										authors: nil,
+										tags: nil)
+		let inserted = try #require(await account.updateAsync(feedID: feed.feedID, parsedItems: [bodylessImport]).new?.first)
+		#expect(inserted.rawLink == nil)
+		#expect(inserted.contentHTML == nil)
+
+		#expect(await account.pendingExtractionArticleIDs() == [webArticle.articleID])
+	}
+
+	@Test func syncQueueInspectionUsesSeparateDatabaseConnectionAndLookupSurvivesDetachedFeed() async throws {
+		let account = accountManager.createAccount(type: .cloudKit)
+		defer {
+			accountManager.deleteAccount(account)
+		}
+
+		let articleID = Article.calculatedArticleID(feedID: Account.readingListFeedURL, uniqueID: "https://example.com/orphan-read")
+		await account.markAsReadAsync(articleIDs: [articleID])
+		let saved = try await account.saveArticle(url: "https://example.com/orphan-read", title: "Saved", content: nil)
+		#expect(!saved.status.read)
+
+		let syncDatabasePath = (account.dataFolder as NSString).appendingPathComponent("Sync.sqlite3")
+		let syncDB = SyncDatabase(databasePath: syncDatabasePath)
+		let pending = try await syncDB.selectForProcessing(limit: 100)
+		let articleStatuses = pending.filter { $0.articleID == saved.articleID }
+		#expect(articleStatuses.contains { $0.key == .new && $0.flag })
+		#expect(articleStatuses.contains { $0.key == .read && !$0.flag })
+
+		// Detaching the feed from the tree must not hide existing stored rows from ID lookups.
+		if let feed = account.readingListFeed {
+			account.removeFeedFromTreeAtTopLevel(feed)
+		}
+		#expect(account.readingListFeed == nil)
+		#expect(await account.fetchArticlesAsync(.articleIDs([saved.articleID])).map(\.articleID) == [saved.articleID])
 	}
 }
 
