@@ -240,7 +240,7 @@ private extension AppDelegate {
 			}
 
 			if AccountManager.shared.refreshInProgress || isSyncArticleStatusRunning || WidgetDataEncoder.shared?.isRunning ?? false {
-				Self.logger.info("Waiting for sync to finish…")
+				Self.logger.info("Waiting for sync to finish")
 				try? await Task.sleep(for: .seconds(1))
 			} else {
 				Self.logger.info("Refresh progress complete.")

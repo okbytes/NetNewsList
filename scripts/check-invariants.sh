@@ -10,19 +10,37 @@ fail() {
 	exit 1
 }
 
-echo "[1/9] SwiftLint (strict)"
+echo "[1/10] SwiftLint (strict)"
 swiftlint lint --strict --quiet
 
-echo "[2/9] No buildSettings in project.pbxproj (VerifyNoBS)"
+echo "[2/10] No force unwrapping in NetNewsList-authored modules and Shared areas"
+swiftlint lint --strict --quiet --only-rule force_unwrapping \
+	Modules/Extraction/Sources \
+	Modules/Account/Sources/Account/Account+ReadingList.swift \
+	Modules/Account/Sources/Account/Account+Backup.swift \
+	Modules/Account/Sources/Account/URLCanonicalizer.swift \
+	Modules/Account/Sources/Account/CloudKit/CloudKitWebSync.swift \
+	Modules/CloudKitSync/Sources/CloudKitSync/CloudKitWebService.swift \
+	Modules/CloudKitSync/Sources/CloudKitSync/CloudKitWebDatabase.swift \
+	Modules/CloudKitSync/Sources/CloudKitSync/CloudKitWebRecordCoder.swift \
+	Shared/Extraction \
+	Shared/ArticleAssets \
+	Shared/AddArticle \
+	Shared/AppIntents \
+	Shared/ShareExtension \
+	Shared/SmartFeeds \
+	Shared/Extensions/CacheCleaner.swift
+
+echo "[3/10] No buildSettings in project.pbxproj (VerifyNoBS)"
 xcrun -sdk macosx swift buildscripts/VerifyNoBS.swift NetNewsWire.xcodeproj/project.pbxproj
 
-echo "[3/9] SafariExt.js matches vendored Readability.js + DOMPurify + prepare.js"
+echo "[4/10] SafariExt.js matches vendored Readability.js + DOMPurify + prepare.js"
 generated=$(mktemp)
 trap 'rm -f "$generated"' EXIT
 ./buildscripts/make_safari_ext_js.sh "$generated" >/dev/null
 cmp -s "$generated" Shared/ShareExtension/SafariExt.js || fail "Regenerate SafariExt.js with buildscripts/make_safari_ext_js.sh"
 
-echo "[4/9] AppGroup Info.plist <-> entitlements <-> xcconfig consistency & work-build isolation"
+echo "[5/10] AppGroup Info.plist <-> entitlements <-> xcconfig consistency & work-build isolation"
 python3 - <<'PY'
 import pathlib, plistlib, sys
 
@@ -65,7 +83,7 @@ if "APP_GROUP_ID = group." not in ios_cc:
     sys.exit("iOS APP_GROUP_ID must be group.-prefixed")
 PY
 
-echo "[5/9] iOS dark mode articleBackgroundColor matches stylesheet.css and blank.html"
+echo "[6/10] iOS dark mode articleBackgroundColor matches stylesheet.css and blank.html"
 python3 - <<'PY'
 import json, pathlib, re, sys
 
@@ -87,11 +105,11 @@ if not m_css or m_css.group(1).lower() != asset_hex:
     sys.exit(f"Shared/Article Rendering/stylesheet.css dark color does not match asset {asset_hex}")
 PY
 
-echo "[6/9] Stored articles always disable content JavaScript"
+echo "[7/10] Stored articles always disable content JavaScript"
 grep -q "preferences.allowsContentJavaScript = false" Mac/MainWindow/Detail/DetailWebViewController.swift || fail "Mac DetailWebViewController must disable content JavaScript"
 grep -q "preferences.allowsContentJavaScript = false" iOS/Article/WebViewController.swift || fail "iOS WebViewController must disable content JavaScript"
 
-echo "[7/9] main.js convertImgSrc preserves scheme:// (nnlasset://) image sources"
+echo "[8/10] main.js convertImgSrc preserves scheme:// (nnlasset://) image sources"
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc -e '
 const src = readFile("Shared/Article Rendering/main.js");
 const m = src.match(/function convertImgSrc\(\)\s*\{[\s\S]*?\n\}/);
@@ -119,7 +137,7 @@ if (imgs[1].src !== "data:image/png;base64,AA==") { throw new Error("data: was r
 if (imgs[2].src !== "https://example.com/blog/img/pic.png") { throw new Error("relative src was not resolved: " + imgs[2].src); }
 '
 
-echo "[8/9] Secrets (local-config.json) and licensed fonts (ArticleFonts) are gitignored and untracked"
+echo "[9/10] Secrets (local-config.json) and licensed fonts (ArticleFonts) are gitignored and untracked"
 git check-ignore -q local-config.json || fail "local-config.json must be gitignored"
 git check-ignore -q iOS/Resources/ArticleFonts/dummy.otf || fail "iOS/Resources/ArticleFonts/ must be gitignored"
 if git ls-files --error-unmatch local-config.json >/dev/null 2>&1; then
@@ -129,7 +147,7 @@ if [ -n "$(git ls-files iOS/Resources/ArticleFonts/)" ]; then
 	fail "Licensed fonts in iOS/Resources/ArticleFonts/ must never be tracked in git"
 fi
 
-echo "[9/9] CloudKitAccountDelegate.syncDatabase stays private"
+echo "[10/10] CloudKitAccountDelegate.syncDatabase stays private"
 grep -Eq '^[[:space:]]*private[[:space:]]+let[[:space:]]+syncDatabase:[[:space:]]*SyncDatabase' \
 	Modules/Account/Sources/Account/CloudKit/CloudKitAccountDelegate.swift \
 	|| fail "CloudKitAccountDelegate.syncDatabase must remain private; inspect Sync.sqlite3 via a separate SyncDatabase connection in tests"

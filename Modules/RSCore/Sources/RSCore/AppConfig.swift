@@ -10,7 +10,7 @@ import Foundation
 
 @MainActor public final class AppConfig {
 
-	public static let appName: String = (Bundle.main.infoDictionary!["CFBundleExecutable"]! as! String)
+	public static let appName: String = resolvedAppName(infoDictionary: Bundle.main.infoDictionary, fallbackProcessName: ProcessInfo.processInfo.processName)
 
 	public static let cacheFolder: URL = {
 
@@ -19,7 +19,7 @@ import Foundation
 		if let userCacheFolder = try? FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true) {
 			folderURL = userCacheFolder
 		} else {
-			let bundleIdentifier = (Bundle.main.infoDictionary!["CFBundleIdentifier"]! as! String)
+			let bundleIdentifier = resolvedBundleIdentifier(infoDictionary: Bundle.main.infoDictionary, bundleIdentifier: Bundle.main.bundleIdentifier, fallbackProcessName: ProcessInfo.processInfo.processName)
 			let tempFolder = (NSTemporaryDirectory() as NSString).appendingPathComponent(bundleIdentifier)
 			folderURL = URL(fileURLWithPath: tempFolder, isDirectory: true)
 			createFolderIfNecessary(folderURL)
@@ -66,6 +66,23 @@ import Foundation
 			return String(absolutePath.dropFirst(prefix.count))
 		}
 		return absolutePath
+	}
+
+	nonisolated static func resolvedAppName(infoDictionary: [String: Any]?, fallbackProcessName: String) -> String {
+		if let executable = infoDictionary?["CFBundleExecutable"] as? String, !executable.isEmpty {
+			return executable
+		}
+		return fallbackProcessName
+	}
+
+	nonisolated static func resolvedBundleIdentifier(infoDictionary: [String: Any]?, bundleIdentifier: String?, fallbackProcessName: String) -> String {
+		if let identifier = infoDictionary?["CFBundleIdentifier"] as? String, !identifier.isEmpty {
+			return identifier
+		}
+		if let bundleIdentifier, !bundleIdentifier.isEmpty {
+			return bundleIdentifier
+		}
+		return fallbackProcessName
 	}
 }
 

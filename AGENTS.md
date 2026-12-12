@@ -2,6 +2,8 @@
 
 NetNewsList is a personal, iCloud-only reading list for Mac and iPhone, forked from NetNewsWire. Pages are saved by URL or imported as documents, synced through the user's private CloudKit database, and read offline. There are no feeds, no other accounts, and no servers.
 
+Before changing sync, retention, account, extraction, backup, or ingress code, read `Technotes/NetNewsList/ReadingList.md`.
+
 ## Verify locally
 
 There is no remote CI; all builds are warnings-as-errors. Run locally before pushing:

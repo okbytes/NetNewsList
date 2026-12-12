@@ -16,6 +16,26 @@ large_tuple:
   warning: 5
   error: 6
 
+custom_rules:
+  no_downloader_in_extraction:
+    name: "No RSWeb Downloader in Extraction"
+    included:
+      - "Modules/Extraction/Sources"
+      - "Shared/Extraction"
+    regex: '\bDownloader\b'
+    match_kinds:
+      - identifier
+    message: "Do not use RSWeb.Downloader for page extraction; it caches HTTP errors. Use PageFetcher."
+    severity: error
+  no_import_cocoa:
+    name: "Import AppKit Instead of Cocoa"
+    regex: '(?m)^[ \t]*import[ \t]+Cocoa\b'
+    match_kinds:
+      - keyword
+      - identifier
+    message: "Import AppKit instead of Cocoa."
+    severity: error
+
 disabled_rules:
   - todo
   - for_where

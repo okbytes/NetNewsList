@@ -379,7 +379,7 @@ public struct ArticleCounts: Sendable {
 		}
 	}
 
-	/// IDs of articles in these feeds that have no stored body yet.
+	/// IDs of web articles (with a non-empty URL) in these feeds that have no stored body yet.
 	public func fetchArticleIDsWithoutContentAsync(feedIDs: Set<String>) async -> Set<String> {
 		await withCheckedContinuation { continuation in
 			articlesTable.fetchArticleIDsWithoutContentAsync(feedIDs) { articleIDs in

@@ -8,10 +8,48 @@ import Extraction
 // --html also prints the extracted HTML.
 // Links to X posts and Articles go through the app's X extractor.
 
-let arguments = CommandLine.arguments.dropFirst()
-let urls = arguments.filter { !$0.hasPrefix("--") }
-let usesLivePage = arguments.contains("--live")
-let printsHTML = arguments.contains("--html")
+let usage = """
+Usage: extract-page [--live] [--html] URL...
+Runs Modules/Extraction (PageFetcher + ReadabilityWebExtractor) on real pages without iCloud.
+  --live   Load with JavaScript enabled first (Retry with Live Page path)
+  --html   Print extracted HTML after the summary line
+  -h, --help  Show this help message
+Output: OK (readable), THIN (missing or <100 chars), or FAIL, plus timing and metadata.
+"""
+
+func writeError(_ message: String) {
+	FileHandle.standardError.write(Data((message + "\n").utf8))
+}
+
+let arguments = Array(CommandLine.arguments.dropFirst())
+if arguments.contains("--help") || arguments.contains("-h") {
+	print(usage)
+	exit(0)
+}
+
+var usesLivePage = false
+var printsHTML = false
+var urls = [String]()
+for argument in arguments {
+	switch argument {
+	case "--live":
+		usesLivePage = true
+	case "--html":
+		printsHTML = true
+	default:
+		if argument.hasPrefix("-") {
+			writeError("Unknown option: \(argument)\n\(usage)")
+			exit(2)
+		}
+		urls.append(argument)
+	}
+}
+
+guard !urls.isEmpty else {
+	writeError(usage)
+	exit(2)
+}
+
 let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
 
 @MainActor func run() async {
