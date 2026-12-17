@@ -67,6 +67,7 @@ final class DetailWebViewController: NSViewController {
 	private var isReloadingHTML = false
 	private let keyboardDelegate = DetailKeyboardDelegate()
 	private var windowScrollY: CGFloat?
+	private var readingPosition: ArticleReadingPosition?
 
 	// The scroll offset to apply to the next-loaded article. Kept separate from windowScrollY,
 	// which windowDidScroll messages still arriving from the previous article can overwrite.
@@ -109,6 +110,8 @@ final class DetailWebViewController: NSViewController {
 		NotificationCenter.default.addObserver(self, selector: #selector(faviconDidBecomeAvailable(_:)), name: .FaviconDidBecomeAvailable, object: nil)
 		NotificationCenter.default.addObserver(self, selector: #selector(articleContentMayHaveChanged(_:)), name: .ExtractionStateDidChange, object: nil)
 		NotificationCenter.default.addObserver(self, selector: #selector(articleContentMayHaveChanged(_:)), name: .AccountDidDownloadArticles, object: nil)
+
+		NotificationCenter.default.addObserver(self, selector: #selector(flushReadingPosition), name: NSApplication.didResignActiveNotification, object: nil)
 
 		webView.loadFileURL(ArticleRenderer.blank.url, allowingReadAccessTo: ArticleRenderer.blank.baseURL)
 	}
@@ -153,6 +156,15 @@ final class DetailWebViewController: NSViewController {
 
 	// MARK: Scrolling
 
+	@objc private func flushReadingPosition() {
+		readingPosition?.flush()
+	}
+
+	func backToTop() {
+		readingPosition?.backToTop()
+		windowScrollY = 0
+	}
+
 	func canScrollDown() async -> Bool {
 		let scrollInfo = await fetchScrollInfo()
 		return scrollInfo?.canScrollDown ?? false
@@ -164,10 +176,12 @@ final class DetailWebViewController: NSViewController {
 	}
 
 	override func scrollPageDown(_ sender: Any?) {
+		webView.evaluateJavaScript("window.nnlBeginReading?.()")
 		webView.scrollPageDown(sender)
 	}
 
 	override func scrollPageUp(_ sender: Any?) {
+		webView.evaluateJavaScript("window.nnlBeginReading?.()")
 		webView.scrollPageUp(sender)
 	}
 }
@@ -247,11 +261,6 @@ extension DetailWebViewController: WKNavigationDelegate, WKUIDelegate {
 		}
 
 		removeOldWebViews()
-
-		if let pendingScrollRestorationY {
-			webView.evaluateJavaScript("window.scrollTo(0, \(pendingScrollRestorationY));")
-			self.pendingScrollRestorationY = nil
-		}
 	}
 
 	func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -360,15 +369,7 @@ private extension DetailWebViewController {
 			rendering = ArticleRenderer.articleHTML(article: article, theme: theme)
 		}
 
-		let substitutions = [
-			"title": rendering.title,
-			"baseURL": rendering.baseURL,
-			"style": rendering.style,
-			"body": rendering.html
-		]
-
-		var html = try! MacroProcessor.renderedText(withTemplate: ArticleRenderer.page.html, substitutions: substitutions)
-		html = ArticleRenderingSpecialCases.filterHTMLIfNeeded(baseURL: rendering.baseURL, html: html)
+		readingPosition?.flush()
 		// When the old article may still be scrolling, swap in a fresh web view for the
 		// new content. Scrolling momentum lives in the web content process and survives
 		// loading new HTML — replacing the web view is what keeps a flick on the old
@@ -381,6 +382,18 @@ private extension DetailWebViewController {
 			replaceWebView()
 		}
 
+		readingPosition = ArticleReadingPosition(article: article, webView: webView)
+		let substitutions = [
+			"title": rendering.title,
+			"baseURL": rendering.baseURL,
+			"style": rendering.style,
+			"body": rendering.html,
+			"readingPosition": readingPosition?.pageData(legacyOffset: pendingScrollRestorationY ?? 0) ?? ""
+		]
+
+		var html = try! MacroProcessor.renderedText(withTemplate: ArticleRenderer.page.html, substitutions: substitutions)
+		html = ArticleRenderingSpecialCases.filterHTMLIfNeeded(baseURL: rendering.baseURL, html: html)
+		pendingScrollRestorationY = nil
 		WebViewConfiguration.addContentBlockingRules(to: webView)
 		webView.loadHTMLString(html, baseURL: URL(string: rendering.baseURL))
 	}

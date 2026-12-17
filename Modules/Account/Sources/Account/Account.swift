@@ -212,6 +212,7 @@ public enum FetchType {
 
 	public let dataFolder: String
 	let database: ArticlesDatabase
+	lazy var readingPositions = ReadingPositionStore(dataFolder: dataFolder)
 	var delegate: AccountDelegate
 
 	private var unreadCounts = [String: Int]() // [feedID: Int]
@@ -365,8 +366,8 @@ public enum FetchType {
 	}
 
 	@discardableResult
-	public func syncArticleStatus() async throws -> Bool {
-		try await delegate.syncArticleStatus()
+	public func syncArticleStatus(ignoringBackoff: Bool = false) async throws -> Bool {
+		try await delegate.syncArticleStatus(ignoringBackoff: ignoringBackoff)
 	}
 
 	// MARK: - Suspend/Resume
@@ -728,6 +729,9 @@ public enum FetchType {
 			return
 		}
 		await database.deleteAsync(articleIDs: articleIDs)
+		for id in articleIDs {
+			readingPositions.remove(id)
+		}
 		if let feed = readingListFeed {
 			updateUnreadCounts(feeds: [feed])
 		}

@@ -90,6 +90,7 @@ let appName = "NetNewsList"
 	private var errorLogWindowController: ErrorLogWindowController?
 	private var iCloudSignInWindowController: ICloudSignInWindowController?
 	private var iCloudRenewalTimer: Timer?
+	private var lastActivationRefresh = Date()
 	private let appMovementMonitor: RSAppMovementMonitor
 
 	@MainActor override init() {
@@ -279,6 +280,18 @@ let appName = "NetNewsList"
 	func applicationDidBecomeActive(_ notification: Notification) {
 		fireOldTimers()
 		AppNotification.postAppDidBecomeActive()
+		// The work Mac gets no pushes and a sleeping Mac can miss one. Keep
+		// launch sync separate and avoid a request on every quick app switch.
+		if !Platform.isRunningUnitTests, NetworkMonitor.shared.isConnected,
+		   Date().timeIntervalSince(lastActivationRefresh) >= 30 {
+			lastActivationRefresh = Date()
+			let account = AccountManager.shared.defaultAccount
+			Task {
+				if account.isActive {
+					_ = try? await account.syncArticleStatus(ignoringBackoff: true)
+				}
+			}
+		}
 	}
 
 	func applicationDidResignActive(_ notification: Notification) {

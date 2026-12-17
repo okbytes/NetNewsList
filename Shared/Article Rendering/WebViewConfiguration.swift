@@ -133,9 +133,9 @@ private extension WebViewConfiguration {
 
 	static let articleScripts: [WKUserScript] = {
 #if os(iOS)
-		let filenames = ["main", "main_ios", "newsfoot"]
+		let filenames = ["main", "main_ios", "newsfoot", "readingPosition"]
 #else
-		let filenames = ["main", "main_mac", "newsfoot"]
+		let filenames = ["main", "main_mac", "newsfoot", "readingPosition"]
 #endif
 
 		return filenames.map { filename in

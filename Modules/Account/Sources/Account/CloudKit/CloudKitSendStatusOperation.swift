@@ -76,6 +76,16 @@ final class CloudKitSendStatusOperation: MainThreadOperation, @unchecked Sendabl
 				activityLog.didFail(id: activityID, error: error)
 			}
 			await requeueFailedUploads()
+			if !isCanceled, !didFail, let store = account?.readingPositions, let articlesZone, store.hasPending() {
+				do {
+					let newArticles = try await syncDatabase.selectPendingFirstUploadArticleIDs()
+					try await articlesZone.sendReadingPositions(store, excluding: newArticles)
+					didFail = store.hasPending()
+				} catch {
+					didFail = true
+					Self.logger.error("Reading positions remain queued: \(error.localizedDescription, privacy: .public)")
+				}
+			}
 			didComplete()
 		}
 	}

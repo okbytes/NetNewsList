@@ -56,8 +56,30 @@ final class CloudKitArticlesZoneDelegate: CloudKitZoneDelegate {
 		let pendingStarredStatusArticleIDs = (try? await syncDatabase.selectPendingStarredStatusArticleIDs()) ?? Set<String>()
 		let pendingFirstUploadArticleIDs = (try? await syncDatabase.selectPendingFirstUploadArticleIDs()) ?? Set<String>()
 
-		await delete(recordKeys: deleted, keeping: pendingStarredStatusArticleIDs.union(pendingFirstUploadArticleIDs))
-		await update(records: changed,
+		let deletableStatusIDs = await delete(recordKeys: deleted, keeping: pendingStarredStatusArticleIDs.union(pendingFirstUploadArticleIDs))
+		let positions = await account?.readingPositions
+		for key in deleted where key.recordType == CloudKitReadingPosition.recordType {
+			let id = stripPrefix(key.recordID.recordName)
+			if !pendingFirstUploadArticleIDs.contains(id), !deletableStatusIDs.contains(id), await positions?.hasPending(for: id) == false {
+				await positions?.remove(id)
+			}
+		}
+		// Web history may include a deletion and the subsequent re-save in one
+		// batch. The incoming bookmark still has to match that article's date.
+		let recreated = Set(changed.filter { $0.recordType == CloudKitArticlesZone.CloudKitArticle.recordType }.map { stripPrefix($0.recordID.recordName) })
+		for record in changed {
+			if let bookmark = CloudKitReadingPosition.decode(record) {
+				let id = stripPrefix(record.recordID.recordName)
+				if !deletableStatusIDs.contains(id) || recreated.contains(id) {
+					await positions?.receive(bookmark, for: id)
+				}
+			}
+		}
+		let articlesAndStatuses = changed.filter { $0.recordType != CloudKitReadingPosition.recordType }
+		guard !articlesAndStatuses.isEmpty else {
+			return
+		}
+		await update(records: articlesAndStatuses,
 					 pendingReadStatusArticleIDs: pendingReadStatusArticleIDs,
 					 pendingStarredStatusArticleIDs: pendingStarredStatusArticleIDs)
 	}
@@ -76,7 +98,10 @@ final class CloudKitArticlesZoneDelegate: CloudKitZoneDelegate {
 		let parsedItems = records.compactMap { makeParsedItem($0) }
 		for (feedID, items) in Dictionary(grouping: parsedItems, by: \.feedURL) {
 			let articleIDs = Set(items.map { Article.calculatedArticleID(feedID: feedID, uniqueID: $0.uniqueID) })
-			_ = await account?.updateAsync(feedID: feedID, parsedItems: Set(items), keepingContentOf: articleIDs, updatingStoredOnly: true)
+			let changes = await account?.updateAsync(feedID: feedID, parsedItems: Set(items), keepingContentOf: articleIDs, updatingStoredOnly: true)
+			for article in changes?.updated ?? [] {
+				await account?.readingPositions.adoptSavedDateForPendingPosition(in: article)
+			}
 		}
 	}
 }
@@ -88,17 +113,18 @@ private extension CloudKitArticlesZoneDelegate {
 	/// deletion this device hasn’t seen: the same page deleted elsewhere earlier (an article’s ID
 	/// comes from its address, so saving it again reuses it), which a change fetch from the start
 	/// over the web lists along with the zone’s whole history. Its first upload puts it back.
-	func delete(recordKeys: [CloudKitRecordKey], keeping keptArticleIDs: Set<String>) async {
+	func delete(recordKeys: [CloudKitRecordKey], keeping keptArticleIDs: Set<String>) async -> Set<String> {
 		let receivedRecordIDs = recordKeys.filter({ $0.recordType == CloudKitArticlesZone.CloudKitArticleStatus.recordType }).map({ $0.recordID })
 		let receivedArticleIDs = Set(receivedRecordIDs.map({ stripPrefix($0.externalID) }))
 		let deletableArticleIDs = receivedArticleIDs.subtracting(keptArticleIDs)
 
 		guard !deletableArticleIDs.isEmpty else {
-			return
+			return []
 		}
 
 		await syncDatabase.deleteSelectedForProcessing(deletableArticleIDs)
 		await account?.delete(articleIDs: deletableArticleIDs)
+		return deletableArticleIDs
 	}
 
 	func update(records: [CKRecord], pendingReadStatusArticleIDs: Set<String>, pendingStarredStatusArticleIDs: Set<String>) async {

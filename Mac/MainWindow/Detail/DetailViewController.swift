@@ -48,6 +48,10 @@ final class DetailViewController: NSViewController, WKUIDelegate {
 		webViewController.stopMediaPlayback()
 	}
 
+	func backToTop() {
+		webViewController.backToTop()
+	}
+
 	func canScrollDown() async -> Bool {
 		await webViewController.canScrollDown()
 	}

@@ -53,6 +53,7 @@ enum CloudKitAccountDelegateError: LocalizedError, Sendable {
 	private let mainThreadOperationQueue = MainThreadOperationQueue()
 	private var syncErrorHandler: CloudKitSyncErrorHandler?
 
+	private var positionSend: Task<Void, Never>?
 	private var lastNoChangeSyncDate: Date?
 	/// How long a sync that found nothing new holds off the next. Pushes end it early, but over
 	/// the web there are none, so the timer’s checks are what bring other devices’ changes.
@@ -186,7 +187,7 @@ enum CloudKitAccountDelegateError: LocalizedError, Sendable {
 		Self.logger.debug("CloudKitAccountDelegate: \(#function, privacy: .public) did complete")
 	}
 
-	func syncArticleStatus() async throws -> Bool {
+	func syncArticleStatus(ignoringBackoff: Bool) async throws -> Bool {
 		guard let account, isCloudKitEnabled else {
 			return false
 		}
@@ -199,7 +200,7 @@ enum CloudKitAccountDelegateError: LocalizedError, Sendable {
 		}
 		Self.logger.debug("CloudKitAccountDelegate: \(#function, privacy: .public)")
 
-		if let lastNoChangeSyncDate, Date().timeIntervalSince(lastNoChangeSyncDate) < noChangeBackoffInterval {
+		if !ignoringBackoff, let lastNoChangeSyncDate, Date().timeIntervalSince(lastNoChangeSyncDate) < noChangeBackoffInterval {
 			Self.logger.debug("CloudKitAccountDelegate: Skipping sync — no changes on last check, backing off")
 			return false
 		}
@@ -258,6 +259,38 @@ enum CloudKitAccountDelegateError: LocalizedError, Sendable {
 		// Every sync path fetches here: the Mac's timer sync as well as a full refresh.
 		if op.didFetchChanges {
 			await settleSavedDatesIfNeeded(account: account)
+		}
+	}
+
+	/// Save locally during a scroll and send once it settles. A switch or
+	/// background transition can bring this forward without creating another edit.
+	func scheduleReadingPositionSync(immediately: Bool = false) {
+		guard isCloudKitEnabled, let account else {
+			return
+		}
+		lastNoChangeSyncDate = nil
+		NotificationCenter.default.post(name: .AccountDidQueueArticleStatuses, object: account)
+		positionSend?.cancel()
+		positionSend = Task { [weak self] in
+			if !immediately {
+				try? await Task.sleep(for: .seconds(5))
+			}
+			guard !Task.isCancelled, let self else {
+				return
+			}
+			self.positionSend = nil
+			guard !self.iCloudAccountIsUnavailable, NetworkMonitor.shared.isConnected,
+				  !CloudKitWebSync.isEnabled || CloudKitWebSync.shared.isSignedIn,
+				  account.readingPositions.hasPending() else {
+				return
+			}
+			try? await self.sendArticleStatus()
+		}
+	}
+
+	func flushReadingPositions() {
+		if positionSend != nil {
+			scheduleReadingPositionSync(immediately: true)
 		}
 	}
 
@@ -402,6 +435,7 @@ enum CloudKitAccountDelegateError: LocalizedError, Sendable {
 			// to go keeps its own row.
 			let pendingSaves = (try? await syncDatabase.selectPendingFirstUploadArticleIDs()) ?? Set<String>()
 			await insertSyncStatuses(articles: articles.filter { !pendingSaves.contains($0.articleID) }, statusKey: .new, flag: false)
+			account.readingPositions.queueForReset(articles: articles)
 			_ = try await sendArticleStatus(account: account, showProgress: true)
 		}
 	}

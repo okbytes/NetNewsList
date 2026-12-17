@@ -36,6 +36,10 @@ final class CloudKitArticlesZone: CloudKitZone {
 	/// went with the old zone.
 	var zoneWasRecreated: (@MainActor () -> Void)?
 
+	nonisolated static func statusRecordName(_ articleID: String) -> String {
+		"s|\(articleID)"
+	}
+
 	struct CloudKitArticle: Sendable {
 		static let recordType = "Article"
 		struct Fields {
@@ -81,8 +85,11 @@ final class CloudKitArticlesZone: CloudKitZone {
 		self.zoneID = CKRecordZone.ID(zoneName: "Articles", ownerName: CKCurrentUserDefaultName)
 	}
 
-	/// Status records are `s|<articleID>`, article records `a|<articleID>`.
+	/// The web transport can report a deleted record by name alone.
 	func webRecordType(forDeletedRecordName recordName: String) -> CKRecord.RecordType? {
+		if recordName.hasPrefix(CloudKitReadingPosition.prefix) {
+			return CloudKitReadingPosition.recordType
+		}
 		if recordName.hasPrefix("s|") {
 			return CloudKitArticleStatus.recordType
 		}
@@ -381,10 +388,6 @@ private extension CloudKitArticlesZone {
 		try await createZoneRecord()
 		resetChangeToken()
 		zoneWasRecreated?()
-	}
-
-	nonisolated static func statusRecordName(_ articleID: String) -> String {
-		return "s|\(articleID)"
 	}
 
 	nonisolated static func articleRecordName(_ articleID: String) -> String {

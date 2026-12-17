@@ -27,7 +27,7 @@ import Articles
 	func refreshAll() async throws
 	/// Returns `true` if any meaningful work was done (statuses sent or local
 	/// statuses changed); `false` if the round was a no-op.
-	func syncArticleStatus() async throws -> Bool
+	func syncArticleStatus(ignoringBackoff: Bool) async throws -> Bool
 	func sendArticleStatus() async throws
 	func refreshArticleStatus() async throws
 

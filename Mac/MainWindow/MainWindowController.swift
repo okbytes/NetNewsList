@@ -127,6 +127,10 @@ final class MainWindowController: NSWindowController, NSUserInterfaceValidations
 			return currentLink != nil
 		}
 
+		if item.action == #selector(backToTop(_:)) {
+			return selectedArticles?.count == 1 && selectedArticles?.first?.body != nil
+		}
+
 		if item.action == #selector(toggleRead(_:)) {
 			return validateToggleRead(item)
 		}
@@ -225,6 +229,10 @@ final class MainWindowController: NSWindowController, NSUserInterfaceValidations
 	/// The Return key. There’s no in-app browser on the Mac.
 	@objc func openInAppBrowser(_ sender: Any?) {
 		openArticleInBrowser(sender)
+	}
+
+	@IBAction func backToTop(_ sender: Any?) {
+		detailViewController?.backToTop()
 	}
 
 	@IBAction func toggleRead(_ sender: Any?) {

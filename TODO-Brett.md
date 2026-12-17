@@ -10,7 +10,7 @@ On this Mac, with everything committed: `scripts/release-work-mac.sh` builds, no
 
 Only if you ever ship a TestFlight or App Store build (Plan.md, 2026-10-09: the apps stay on Development). Xcode builds use CloudKit's Development environment, and that is where your data lives. Never click "Reset Development Environment" in CloudKit Console; it deletes everything saved.
 
-- [ ] CloudKit Console: deploy the Development schema to Production (it includes `Article.datePublished` as a timestamp, which the apps and the Matter import write).
+- [ ] In CloudKit Console, deploy the Development schema to Production. Include the `Article.datePublished` timestamp and the `ReadingPosition` record type with a `payload` string and an `articleStatus` reference.
 - [ ] CloudKit Console → the container → Tokens & Keys: create a **Production** API token (the current one only works for Development), put it in `local-config.json` with `"environment": "production"`, and rebuild the work copy.
 - [ ] Try the TestFlight build on the iPhone, the Mac and the work Mac before relying on it.
 
@@ -23,7 +23,11 @@ Only if you ever ship a TestFlight or App Store build (Plan.md, 2026-10-09: the 
 
 - [ ] On Mac and iPhone, open an article, change the size under View → Article Text Size (Mac) or Settings (iPhone), then reopen the app. Check that the article changes without a reload, the choice persists, and iPhone text still follows Dynamic Type.
 
-- [ ] Check the local iOS reading-position change (installed on your iPhone 2026-11-01): read partway through two long articles, switch between them, background/relaunch, and reopen them in Airplane Mode. Each should resume near the same passage. Try rotation/Dynamic Type and an image-heavy page; restoring should not fight your scrolling. Check Share is left of ⋯; its menu offers Archive / Move to Queue, then Back to Top. Back to Top should remain at the beginning after reopening; Archive should preserve your place; deleting and re-saving should start fresh. Mac positions should be unchanged.
+- [ ] Check reading positions on updated iPhone, Mac and work Mac builds using the same iCloud account.
+  - Before scrolling, reopen an old iPhone bookmark. It should keep its place locally. Then scroll halfway through a paragraph in a long article, switch articles and reopen in Airplane Mode. It should keep the precise spot.
+  - Reconnect and let sync finish. Open the article on a Mac at a different text size. Look for the start of the same paragraph below the toolbar and a brief margin mark. Read backward on the Mac, then check the iPhone. Repeat with a document and near the end of a page. On the work Mac, switch away and back to pick up changes.
+  - Switch rapidly between articles, use keyboard paging, resize the window, rotate the phone and try a page with slow images. An incoming bookmark should leave an open page still. After sync, reopen to see the change. Leaving an untouched article should preserve the newest bookmark.
+  - Make an offline edit on one device and then a different edit on the other. When the first reconnects, the later edit should win. Archive should keep your place. Try Article → Back to Top on Mac and ⋯ → Back to Top on iPhone. Each should reset both readers without changing Queue or Archive. Delete a test page and save it again to check it starts fresh.
 
 - [ ] Install the 2026-10-24 stability pass: `scripts/install-mac.sh`, `scripts/mine.sh`, and the next work-Mac release (above). Then:
   - Save a page on the Mac and it shows up on the iPhone; archive it on the iPhone and it leaves the Mac's Queue (the 2026-10-22 cleanups stopped using the `Account` zone).

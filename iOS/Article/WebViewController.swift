@@ -30,7 +30,7 @@ final class WebViewController: UIViewController {
 
 	private var webViewProcessDidTerminate = false
 	private var readingPositionGeneration = UUID()
-	private var readingPositionReady = false
+	private var readingPosition: ArticleReadingPosition?
 
 	private lazy var articleIconSchemeHandler = ArticleIconSchemeHandler(coordinator: coordinator)
 	private lazy var transition = ImageTransition(controller: self)
@@ -69,7 +69,7 @@ final class WebViewController: UIViewController {
 	@objc private func articlesWereDeleted(_ note: Notification) {
 		if let article, note.affectedArticleIDs.contains(article.articleID) {
 			readingPositionGeneration = UUID()
-			readingPositionReady = false
+			readingPosition = nil
 		}
 	}
 
@@ -78,6 +78,7 @@ final class WebViewController: UIViewController {
 		// Pause in-flight media before the view goes away. Leaving a video playing during
 		// dismissal lets WebKit's full-screen entry continuation fire on a stale view
 		// hierarchy and trip a RELEASE_ASSERT in WebFullScreenManagerProxy on iOS 26.
+		readingPosition?.flush()
 		scrollPositionDidChange()
 		stopWebViewActivity()
 	}
@@ -85,6 +86,7 @@ final class WebViewController: UIViewController {
 	// MARK: Notifications
 
 	@objc func handleSceneDidEnterBackground(_ notification: Notification) {
+		readingPosition?.flush()
 		scrollPositionDidChange()
 		// The share sheet is a popover on iPad. Opening the article in another browser
 		// from it backgrounds NetNewsWire mid-presentation, orphaning the popover so it
@@ -143,14 +145,9 @@ final class WebViewController: UIViewController {
 	}
 
 	func backToTop() {
-		guard let article else {
-			return
-		}
-		ArticleReadingPosition.remove(articleID: article.articleID)
-		ArticleReadingPosition.save(["index": 0, "top": true], articleID: article.articleID)
+		readingPositionGeneration = UUID()
+		readingPosition?.backToTop()
 		windowScrollY = 0
-		let revision = ArticleReadingPosition.revision(articleID: article.articleID)
-		webView?.evaluateJavaScript("window.nnlBackToTop?.(\(revision)); window.scrollTo(0, 0);")
 	}
 
 	func focus() {
@@ -262,15 +259,6 @@ extension WebViewController: WKNavigationDelegate {
 
 	func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
 		ArticleTextSize.apply(to: webView)
-		if webView === self.webView, let article {
-			let generation = readingPositionGeneration
-			webView.evaluateJavaScript(ArticleReadingPosition.script(articleID: article.articleID)) { [weak self] _, error in
-				guard let self, generation == self.readingPositionGeneration, error == nil else {
-					return
-				}
-				self.readingPositionReady = true
-			}
-		}
 		for (index, view) in view.subviews.enumerated() {
 			if index != 0, let oldWebView = view as? PreloadedWebView {
 				oldWebView.removeFromSuperview()
@@ -382,6 +370,17 @@ extension WebViewController: WKScriptMessageHandler {
 
 extension WebViewController: UIScrollViewDelegate {
 
+	func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+		webView?.evaluateJavaScript("window.nnlBeginReading?.()")
+	}
+
+	func scrollViewDidScrollToTop(_ scrollView: UIScrollView) {
+		// Tapping the status bar is also an intentional return to the top.
+		if scrollView === webView?.scrollView {
+			backToTop()
+		}
+	}
+
 	func scrollViewDidScroll(_ scrollView: UIScrollView) {
 		scrollPositionQueue.add(self, #selector(scrollPositionDidChange))
 	}
@@ -390,26 +389,14 @@ extension WebViewController: UIScrollViewDelegate {
 		guard isViewLoaded else {
 			return
 		}
-		if readingPositionReady, let articleID = article?.articleID {
-			webView?.evaluateJavaScript("window.nnlReadingPosition?.()") { value, error in
-				guard error == nil, let position = value as? [String: Any],
-					  position["articleID"] as? String == articleID,
-					  position["revision"] as? Int == ArticleReadingPosition.revision(articleID: articleID) else {
-					return
-				}
-				ArticleReadingPosition.save(position, articleID: articleID)
-			}
-		}
 		let articleIDWhenAsked = article?.articleID
 		let generationWhenAsked = readingPositionGeneration
-		let revisionWhenAsked = articleIDWhenAsked.map { ArticleReadingPosition.revision(articleID: $0) }
 		webView?.evaluateJavaScript("window.scrollY") { (scrollY, error) in
 			guard error == nil else { return }
 			// A late callback must not record the previous article’s offset.
 			// <https://github.com/Ranchero-Software/NetNewsWire/issues/5243>
 			guard articleIDWhenAsked == self.article?.articleID,
-				  generationWhenAsked == self.readingPositionGeneration,
-				  revisionWhenAsked == articleIDWhenAsked.map({ ArticleReadingPosition.revision(articleID: $0) }) else {
+				  generationWhenAsked == self.readingPositionGeneration else {
 				return
 			}
 			let javascriptScrollY = scrollY as? Int ?? 0
@@ -514,12 +501,14 @@ private extension WebViewController {
 			rendering = ArticleRenderer.noSelectionHTML(theme: theme)
 		}
 
+		readingPosition?.flush()
+		readingPosition = ArticleReadingPosition(article: article, webView: webView)
 		let substitutions = [
 			"title": rendering.title,
 			"baseURL": rendering.baseURL,
 			"style": rendering.style,
 			"body": rendering.html,
-			"windowScrollY": String(windowScrollY)
+			"readingPosition": readingPosition?.pageData(legacyOffset: CGFloat(windowScrollY)) ?? ""
 		]
 
 		var html = try! MacroProcessor.renderedText(withTemplate: ArticleRenderer.page.html, substitutions: substitutions)
@@ -533,7 +522,6 @@ private extension WebViewController {
 //		print("article.html written to \(fileURL.path)")
 
 		readingPositionGeneration = UUID()
-		readingPositionReady = false
 		WebViewConfiguration.addContentBlockingRules(to: webView)
 		webView.loadHTMLString(html, baseURL: URL(string: rendering.baseURL))
 	}
