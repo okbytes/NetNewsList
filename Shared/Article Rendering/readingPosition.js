@@ -4,8 +4,11 @@ document.addEventListener("DOMContentLoaded", () => {
 	const body = document.getElementById("bodyContainer");
 	const encoded = document.body.dataset.readingPosition;
 	if (!body || !encoded) return;
-	const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
-	const page = JSON.parse(new TextDecoder().decode(bytes));
+	function decode(data) {
+		const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+		return JSON.parse(new TextDecoder().decode(bytes));
+	}
+	const page = decode(encoded);
 	document.body.removeAttribute("data-reading-position");
 
 	const selector = "p,h1,h2,h3,h4,h5,h6,pre,li,blockquote,figure,figcaption,dt,dd,tr,div";
@@ -61,27 +64,32 @@ document.addEventListener("DOMContentLoaded", () => {
 		if (!anchor.repeated && anchor.quote.length >= 48 && candidates.length === 1) return candidates[0];
 	}
 
+	function passage(anchor) {
+		if (!anchor || anchor.top) return;
+		return anchor.before === undefined ? legacyBlock(anchor) : blocks[locate(anchor)]?.element;
+	}
+
 	const inset = () => Math.max(page.topInset, window.visualViewport?.offsetTop || 0);
-	const saved = page.anchor;
-	const remote = saved && page.fraction === undefined;
-	const target = saved && !saved.top ?
-		(saved.before === undefined ? legacyBlock(saved) : blocks[locate(saved)]?.element) : undefined;
-	let observer, frame, marker;
+	const resumeUntil = performance.now() + 3000;
+	let target = passage(page.anchor);
+	let observer, frame, marker, offer;
 	let interrupted = false;
-	let indicated = false;
+	let restoredY = window.scrollY;
 
 	function restore() {
 		if (interrupted) return;
 		if (target === undefined) {
-			window.scrollTo(0, saved ? 0 : page.legacyOffset);
+			window.scrollTo(0, page.anchor ? 0 : page.legacyOffset);
+			restoredY = window.scrollY;
 			return;
 		}
 		const rect = target.getBoundingClientRect();
 		if (!rect.height) return;
 		const y = window.scrollY + rect.top;
+		const remote = page.fraction === undefined;
 		window.scrollTo(0, y - inset() + (remote ? -12 : rect.height * page.fraction));
-		if (remote && !indicated) {
-			indicated = true;
+		restoredY = window.scrollY;
+		if (remote && !marker) {
 			marker = document.createElement("div");
 			marker.setAttribute("aria-hidden", "true");
 			marker.style.cssText = "position:absolute;pointer-events:none;width:3px;border-radius:2px;background:var(--accent-color,var(--primary-accent-color,#4386df))";
@@ -89,7 +97,7 @@ document.addEventListener("DOMContentLoaded", () => {
 			if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
 				marker.animate([{opacity: 0.75}, {opacity: 0.75, offset: 0.5}, {opacity: 0}], {duration: 1800, fill: "forwards"});
 			}
-			setTimeout(() => marker.remove(), 1800);
+			setTimeout(cue => cue.remove(), 1800, marker);
 		}
 		if (marker?.isConnected) {
 			marker.style.top = y + "px";
@@ -98,11 +106,25 @@ document.addEventListener("DOMContentLoaded", () => {
 		}
 	}
 
+	function startRestoring() {
+		if (!observer) {
+			observer = new ResizeObserver(() => {
+				cancelAnimationFrame(frame);
+				frame = requestAnimationFrame(restore);
+			});
+			observer.observe(document.body);
+			document.fonts.ready.then(restore);
+		}
+		restore();
+	}
+
 	function stopRestoring() {
+		if (interrupted) return;
 		interrupted = true;
 		observer?.disconnect();
 		cancelAnimationFrame(frame);
 		marker?.remove();
+		offer?.remove();
 	}
 
 	// Only a scroll following a gesture or paging command creates an edit.
@@ -114,7 +136,8 @@ document.addEventListener("DOMContentLoaded", () => {
 	let changedAt = 0;
 	let lastSent = 0;
 	let timer;
-	let cursor = target ? Math.max(0, blocks.findIndex(block => block.element === target)) : 0;
+	const targetIndex = () => target ? Math.max(0, blocks.findIndex(block => block.element === target)) : 0;
+	let cursor = targetIndex();
 	let lastRead;
 	function beginReading() {
 		stopRestoring();
@@ -170,6 +193,50 @@ document.addEventListener("DOMContentLoaded", () => {
 
 	window.nnlBeginReading = beginReading;
 	window.nnlTakePosition = takePosition;
+	window.nnlStopRestoring = stopRestoring;
+	window.nnlReceivePosition = (id, revision, data) => {
+		if (interrupted || id !== page.id || revision !== page.revision) return;
+		const anchor = decode(data);
+		const next = passage(anchor);
+		offer?.remove();
+		// Preserve the current location when the passage no longer exists.
+		if (!next && !anchor.top) return;
+		if (anchor.top ? window.scrollY <= 1 : next === target) return;
+		// A scrollbar drag or text selection can bypass our gesture listeners.
+		if (Math.abs(window.scrollY - restoredY) > 1 || window.getSelection()?.isCollapsed === false) {
+			stopRestoring();
+			return;
+		}
+
+		function resume() {
+			if (interrupted) return;
+			offer?.remove();
+			marker?.remove();
+			marker = undefined;
+			page.anchor = anchor;
+			page.fraction = undefined;
+			target = next;
+			cursor = targetIndex();
+			startRestoring();
+		}
+
+		// A brief opening race can finish the initial restore. After that the
+		// reader may already be reading, even without having touched the page.
+		if (performance.now() <= resumeUntil) {
+			resume();
+			return;
+		}
+		const button = document.createElement("button");
+		button.type = "button";
+		button.className = "nnl-resume";
+		button.textContent = anchor.top ? "Go to beginning" : "Resume from other device";
+		button.addEventListener("click", () => {
+			if (button.isConnected) resume();
+		});
+		document.body.appendChild(button);
+		offer = button;
+		setTimeout(() => button.remove(), 10000);
+	};
 	window.nnlBackToTop = revision => {
 		stopRestoring();
 		page.revision = revision;
@@ -180,14 +247,20 @@ document.addEventListener("DOMContentLoaded", () => {
 		window.scrollTo(0, 0);
 	};
 	for (const event of ["pointerdown", "touchstart", "keydown", "wheel"]) {
-		window.addEventListener(event, stopRestoring, {once: true, passive: true});
+		window.addEventListener(event, e => {
+			if (offer?.isConnected && e.key === "Tab") return;
+			if (e.target === offer && (e.type === "pointerdown" || e.type === "touchstart" || e.key === "Enter" || e.key === " ")) return;
+			stopRestoring();
+		}, {passive: true});
 	}
 	window.addEventListener("wheel", event => { if (event.deltaY) beginReading(); }, {passive: true});
 	window.addEventListener("touchmove", beginReading, {passive: true});
 	window.addEventListener("keydown", event => {
+		if (event.target === offer && event.key === " ") return;
 		if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) beginReading();
 	});
 	window.addEventListener("scroll", () => {
+		if (offer?.isConnected && Math.abs(window.scrollY - restoredY) > 1) stopRestoring();
 		if (Date.now() > scrollingUntil || window.scrollY === lastY) return;
 		scrollingUntil = Date.now() + 500;
 		lastY = window.scrollY;
@@ -201,13 +274,6 @@ document.addEventListener("DOMContentLoaded", () => {
 		scrollingUntil = 0;
 		publish();
 	});
-	if (saved || page.legacyOffset) {
-		observer = new ResizeObserver(() => {
-			cancelAnimationFrame(frame);
-			frame = requestAnimationFrame(restore);
-		});
-		observer.observe(document.body);
-		document.fonts.ready.then(restore);
-		restore();
-	}
+	if (page.anchor || page.legacyOffset) startRestoring();
+	window.webkit.messageHandlers.readingPosition.postMessage({ready: page.id});
 });

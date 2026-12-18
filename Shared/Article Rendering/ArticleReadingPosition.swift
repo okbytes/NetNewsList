@@ -24,22 +24,26 @@ import WebKit
 	}
 
 	private let id = UUID()
-	private let account = AccountManager.shared.defaultAccount
+	private let account: Account
 	private let article: Article
 	private weak var webView: WKWebView?
 	private var revision: Int
+	private var pageIsReady = false
+	private var needsSyncedPosition = false
 
-	init?(article: Article?, webView: WKWebView) {
+	init?(article: Article?, webView: WKWebView, account: Account = AccountManager.shared.defaultAccount) {
 		let controller = webView.configuration.userContentController
 		controller.removeScriptMessageHandler(forName: "readingPosition")
 		guard let article, article.contentHTML != nil || article.contentText != nil else {
 			return nil
 		}
+		self.account = account
 		self.article = article
 		self.webView = webView
 		self.revision = account.readingPositionRevision(for: article.articleID)
 		super.init()
 		controller.add(self, name: "readingPosition")
+		NotificationCenter.default.addObserver(self, selector: #selector(didReceivePosition(_:)), name: .AccountDidReceiveReadingPosition, object: account)
 	}
 
 	/// Base64 keeps arbitrary text out of HTML syntax, including quotes and tags.
@@ -64,7 +68,35 @@ import WebKit
 		guard message.frameInfo.isMainFrame, message.webView === webView else {
 			return
 		}
+		if let info = message.body as? [String: String], info["ready"] == id.uuidString {
+			pageIsReady = true
+			applySyncedPositionIfReady()
+			return
+		}
 		save(message.body)
+	}
+
+	@objc private func didReceivePosition(_ note: Notification) {
+		guard note.affectedArticleIDs.contains(article.articleID) else {
+			return
+		}
+		needsSyncedPosition = true
+		applySyncedPositionIfReady()
+	}
+
+	/// Sync can finish between rendering the HTML and WebKit indexing its blocks.
+	/// Read the winner once the page is ready, even if multiple updates arrived.
+	private func applySyncedPositionIfReady() {
+		guard pageIsReady, needsSyncedPosition else {
+			return
+		}
+		needsSyncedPosition = false
+		guard revision == account.readingPositionRevision(for: article.articleID),
+			  let position = account.readingPosition(for: article), position.fraction == nil,
+			  let data = try? JSONEncoder().encode(position.anchor) else {
+			return
+		}
+		webView?.evaluateJavaScript("window.nnlReceivePosition?.('\(id.uuidString)', \(revision), '\(data.base64EncodedString())')")
 	}
 
 	/// Most samples have already arrived by message. Pick up the last fraction

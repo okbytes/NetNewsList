@@ -446,6 +446,7 @@ CurrentFindState = null;
 
 const ExcludeKeys = new Set(['top', 'right', 'bottom', 'left']);
 updateFind = withEncodedArg(options => {
+	window.nnlStopRestoring?.();
 	// TODO Start at the current result position
 	// TODO Introduce slight delay, cap the number of results, and report results asynchronously
 	

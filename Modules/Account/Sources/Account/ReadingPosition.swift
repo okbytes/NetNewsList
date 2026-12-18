@@ -89,9 +89,11 @@ struct ReadingBookmark: Codable, Equatable, Sendable {
 /// scrolling offline and sending must not leave a bookmark without its upload.
 @MainActor final class ReadingPositionStore {
 	private let database: FMDatabase
+	private let didReceive: (String) -> Void
 	private var revisions = [String: Int]()
 
-	init(dataFolder: String) {
+	init(dataFolder: String, didReceive: @escaping (String) -> Void = { _ in }) {
+		self.didReceive = didReceive
 		database = FMDatabase.openAndSetUpDatabase(path: (dataFolder as NSString).appendingPathComponent("ReadingPositions.sqlite3"))
 		database.runCreateStatements("CREATE TABLE IF NOT EXISTS positions (articleID TEXT PRIMARY KEY, position BLOB NOT NULL, pending INTEGER NOT NULL);")
 	}
@@ -171,7 +173,9 @@ struct ReadingBookmark: Codable, Equatable, Sendable {
 				return
 			}
 		}
-		write(ReadingPosition(bookmark: bookmark, fraction: nil), for: id, pending: false)
+		if write(ReadingPosition(bookmark: bookmark, fraction: nil), for: id, pending: false) {
+			didReceive(id)
+		}
 	}
 
 	func isCurrent(_ bookmark: ReadingBookmark, for id: String) -> Bool {
@@ -251,12 +255,16 @@ struct ReadingBookmark: Codable, Equatable, Sendable {
 		return try? JSONDecoder().decode(ReadingPosition.self, from: data)
 	}
 
-	private func write(_ position: ReadingPosition, for id: String, pending: Bool) {
-		if let data = try? JSONEncoder().encode(position),
-		   database.executeUpdate("INSERT OR REPLACE INTO positions VALUES (?, ?, ?)", withArgumentsIn: [id, data, pending]),
-		   UserDefaults.standard.object(forKey: legacyKey(id)) != nil {
+	@discardableResult
+	private func write(_ position: ReadingPosition, for id: String, pending: Bool) -> Bool {
+		guard let data = try? JSONEncoder().encode(position),
+			  database.executeUpdate("INSERT OR REPLACE INTO positions VALUES (?, ?, ?)", withArgumentsIn: [id, data, pending]) else {
+			return false
+		}
+		if UserDefaults.standard.object(forKey: legacyKey(id)) != nil {
 			UserDefaults.standard.removeObject(forKey: legacyKey(id))
 		}
+		return true
 	}
 
 	private func legacyKey(_ id: String) -> String {

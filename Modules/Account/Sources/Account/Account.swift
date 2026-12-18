@@ -29,6 +29,8 @@ public extension Notification.Name {
 	static let AccountRefreshDidBegin = Notification.Name(rawValue: "AccountRefreshDidBegin")
 	static let AccountRefreshDidFinish = Notification.Name(rawValue: "AccountRefreshDidFinish")
 	static let AccountDidDownloadArticles = Notification.Name(rawValue: "AccountDidDownloadArticles")
+	/// A newer bookmark arrived from iCloud for the article in UserInfoKey.articleIDs.
+	static let AccountDidReceiveReadingPosition = Notification.Name("AccountDidReceiveReadingPosition")
 	/// Articles were deleted here or on another device. userInfo[UserInfoKey.articleIDs] is the Set<String> of IDs.
 	static let AccountDidDeleteArticles = Notification.Name(rawValue: "AccountDidDeleteArticles")
 	static let AccountStateDidChange = Notification.Name(rawValue: "AccountStateDidChange")
@@ -212,7 +214,12 @@ public enum FetchType {
 
 	public let dataFolder: String
 	let database: ArticlesDatabase
-	lazy var readingPositions = ReadingPositionStore(dataFolder: dataFolder)
+	lazy var readingPositions = ReadingPositionStore(dataFolder: dataFolder) { [weak self] id in
+		guard let self else {
+			return
+		}
+		NotificationCenter.default.post(name: .AccountDidReceiveReadingPosition, object: self, userInfo: [UserInfoKey.articleIDs: Set([id])])
+	}
 	var delegate: AccountDelegate
 
 	private var unreadCounts = [String: Int]() // [feedID: Int]

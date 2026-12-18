@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		79D34547384567900C6885E5 /* Account in Frameworks */ = {isa = PBXBuildFile; productRef = 79D34547384567900C6885E4 /* Account */; };
+		79D34547384567900C6885E7 /* Account in Frameworks */ = {isa = PBXBuildFile; productRef = 79D34547384567900C6885E6 /* Account */; };
+		79D34547384567900C6885E9 /* Articles in Frameworks */ = {isa = PBXBuildFile; productRef = 79D34547384567900C6885E8 /* Articles */; };
 		176814002564BB2D00D98635 /* NetNewsWire iOS Widget Extension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 176813F32564BB2C00D98635 /* NetNewsWire iOS Widget Extension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		27692BB9F5D9450894A7EDA4 /* ErrorLog in Frameworks */ = {isa = PBXBuildFile; productRef = C1939AC39272487C923003B8 /* ErrorLog */; };
 		4679674625E599C100844E8D /* Articles in Frameworks */ = {isa = PBXBuildFile; productRef = 4679674525E599C100844E8D /* Articles */; };
@@ -407,6 +410,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				79D34547384567900C6885E7 /* Account in Frameworks */,
+				79D34547384567900C6885E9 /* Articles in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -455,6 +460,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				79D34547384567900C6885E5 /* Account in Frameworks */,
 				848E84D22DB7495C0023F3BA /* RSCore in Frameworks */,
 				4679674625E599C100844E8D /* Articles in Frameworks */,
 				8424B3212DB73D4C0053AA11 /* RSParser in Frameworks */,
@@ -597,6 +603,10 @@
 				518B2ED82351B3DD00400001 /* PBXTargetDependency */,
 			);
 			name = "NetNewsWire-iOSTests";
+			packageProductDependencies = (
+				79D34547384567900C6885E6 /* Account */,
+				79D34547384567900C6885E8 /* Articles */,
+			);
 			productName = "NetNewsWire-iOSTests";
 			productReference = 518B2ED22351B3DD00400001 /* NetNewsWire-iOSTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
@@ -705,6 +715,7 @@
 			);
 			name = NetNewsWireTests;
 			packageProductDependencies = (
+				79D34547384567900C6885E4 /* Account */,
 				4679674525E599C100844E8D /* Articles */,
 				848E84D12DB7495C0023F3BA /* RSCore */,
 				8424B3202DB73D4C0053AA11 /* RSParser */,
@@ -1249,6 +1260,18 @@
 /* End XCConfigurationList section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		79D34547384567900C6885E4 /* Account */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Account;
+		};
+		79D34547384567900C6885E6 /* Account */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Account;
+		};
+		79D34547384567900C6885E8 /* Articles */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Articles;
+		};
 		4679674525E599C100844E8D /* Articles */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = Articles;
