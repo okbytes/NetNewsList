@@ -91,6 +91,64 @@ function markLoadedImages() {
 	});
 }
 
+// Inline SVG charts are part of the page, not loaded files, so decide their backdrop at once.
+// Dark paint gets the white backdrop a loaded image gets, with currentColor set dark to match;
+// a chart drawn only in light colours (white strokes for a dark background) keeps the page
+// behind it. Small icons and emoji aren't charts.
+function markSVGCharts() {
+	document.querySelectorAll("div.articleBody svg").forEach(svg => {
+		if (svg.matches(".emoji, .twemoji, .wp-smiley, .activityIndicator")) {
+			return;
+		}
+		const rect = svg.getBoundingClientRect();
+		if (rect.width === 0 || rect.height === 0) {
+			return;
+		}
+		const inFigure = !!svg.closest("figure");
+		if (!inFigure && (rect.width < 48 || rect.height < 24)) {
+			return;
+		}
+		if (!svgHasDarkPaint(svg)) {
+			return;
+		}
+		svg.classList.add("nnl-chart");
+	});
+}
+
+function svgHasDarkPaint(svg) {
+	for (const element of svg.querySelectorAll("path, rect, circle, ellipse, line, polyline, polygon, text, use")) {
+		const properties = element.tagName.toLowerCase() === "line" ? ["stroke"] : ["fill", "stroke"];
+		for (const property of properties) {
+			const value = getComputedStyle(element)[property];
+			if (!value || value === "none" || value.startsWith("url(")) {
+				continue;
+			}
+			const paintSource = element.hasAttribute(property) ? element : element.closest(`[${property}]`);
+			const declared = paintSource ? (paintSource.getAttribute(property) || "").trim().toLowerCase() : "";
+			if (declared === "currentcolor") {
+				return true;
+			}
+			if (!isLightPaint(value)) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+function isLightPaint(value) {
+	const match = value.match(/^rgba?\(([^)]+)\)$/);
+	if (!match) {
+		return false;
+	}
+	const components = match[1].split(/[\s,\/]+/).filter(Boolean).map(parseFloat);
+	if (components.length > 3 && components[3] === 0) {
+		return true;
+	}
+	const [r, g, b] = components;
+	return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 >= 0.5;
+}
+
 // Wrap tables in an overflow-x: auto; div
 function wrapTables() {
 	var tables = document.querySelectorAll("div.articleBody table");
@@ -380,6 +438,7 @@ function processPage() {
 	constrainBodyRelativeIframes();
 	convertImgSrc();
 	markLoadedImages();
+	markSVGCharts();
 	flattenPreElements();
 	styleLocalFootnotes();
 	removeWpSmiley()
