@@ -304,6 +304,14 @@ img, figure, video, div, object {
 	margin: 0 auto;
 }
 
+/* Marked by main.js once an image has loaded. A transparent image (a chart or screenshot saved
+   as a PNG with no background) was drawn for a light page, and in dark mode its dark lines vanish.
+   White behind it, exactly its own box, keeps it legible; an opaque image covers it completely. */
+.articleBody img.nnl-loaded:not(.emoji, .twemoji, .wp-smiley, .activityIndicator) {
+	background-color: white;
+	background-clip: content-box;
+}
+
 iframe {
 	max-width: 100%;
 	margin: 0 auto;

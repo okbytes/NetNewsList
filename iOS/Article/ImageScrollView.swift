@@ -175,6 +175,8 @@ open class ImageScrollView: UIScrollView {
 		}
 
 		zoomView = UIImageView(image: image)
+		// White behind a transparent image, as in the article (stylesheet.css, .nnl-loaded).
+		zoomView!.backgroundColor = .white
 		zoomView!.isUserInteractionEnabled = true
 		addSubview(zoomView!)
 

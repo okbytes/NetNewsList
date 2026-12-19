@@ -36,6 +36,7 @@ final class ImageTransition: NSObject, UIViewControllerAnimatedTransitioning {
 	private func animateTransitionPresenting(using transitionContext: UIViewControllerContextTransitioning) {
 
 		let imageView = UIImageView(image: originImage)
+		imageView.backgroundColor = .white // as behind the image in the article and the viewer
 		imageView.frame = originFrame
 
 		transitionContext.view(forKey: .from)?.removeFromSuperview()
@@ -81,6 +82,7 @@ final class ImageTransition: NSObject, UIViewControllerAnimatedTransitioning {
 		}
 
 		let imageView = UIImageView(image: originImage)
+		imageView.backgroundColor = .white // as behind the image in the article and the viewer
 		imageView.frame = imageController.zoomedFrame
 
 		let windowFrame = window.frame

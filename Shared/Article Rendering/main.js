@@ -80,6 +80,17 @@ function convertImgSrc() {
 	});
 }
 
+// The stylesheet puts white behind loaded images (see .nnl-loaded). Wait for the load: a white
+// box would flash while the image downloads, and would hide a broken image's alt text.
+function markLoadedImages() {
+	document.querySelectorAll("div.articleBody img").forEach(img => {
+		const mark = () => img.classList.toggle("nnl-loaded", img.complete && img.naturalWidth > 0);
+		img.addEventListener("load", mark);
+		img.addEventListener("error", mark);
+		mark();
+	});
+}
+
 // Wrap tables in an overflow-x: auto; div
 function wrapTables() {
 	var tables = document.querySelectorAll("div.articleBody table");
@@ -368,6 +379,7 @@ function processPage() {
 	separateLabels();
 	constrainBodyRelativeIframes();
 	convertImgSrc();
+	markLoadedImages();
 	flattenPreElements();
 	styleLocalFootnotes();
 	removeWpSmiley()
