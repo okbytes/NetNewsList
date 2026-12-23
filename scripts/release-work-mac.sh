@@ -10,14 +10,16 @@
 # updates. On the work Mac,
 #   gh api repos/okbytes/NetNewsList/contents/scripts/install-work-mac.sh \
 #     -H "Accept: application/vnd.github.raw" | bash
-# installs it (scripts/install-work-mac.sh). Needs the netnewslist-notary notarytool profile.
+# installs it (scripts/install-work-mac.sh). Needs an App Store Connect Team API key in
+# ~/.config/apple-notary/config (or NOTARY_KEY / NOTARY_KEY_ID / NOTARY_ISSUER).
 set -euo pipefail
 
 cd "$(dirname "$0")/.." || exit 1
 REPO="okbytes/NetNewsList"
-NOTARY_PROFILE="${NOTARY_PROFILE:-netnewslist-notary}"
 BUILT="build/Work.noindex"
 VERSION_FILE="xcconfig/common/NetNewsWire_version.xcconfig"
+# shellcheck source=scripts/notary-auth.sh
+source "scripts/notary-auth.sh"
 
 fail() {
     echo "✗ $1" >&2
@@ -25,8 +27,10 @@ fail() {
 }
 
 command -v gh >/dev/null || fail "Install the GitHub CLI (brew install gh), then run: gh auth login"
-xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1 ||
-    fail "No notarytool profile named '$NOTARY_PROFILE' (TODO-Brett.md, section 2)."
+load_notary_auth || fail "$NOTARY_ERROR"
+if ! notary_err="$(xcrun notarytool history "${NOTARY_AUTH[@]}" 2>&1 >/dev/null)"; then
+    fail "Notary authentication failed ($NOTARY_DESC): $(grep -m1 . <<<"$notary_err" || echo "notarytool failed.")"
+fi
 [ -z "$(git status --porcelain)" ] || fail "Commit or discard local changes first."
 
 git fetch -q --tags origin

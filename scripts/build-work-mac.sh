@@ -17,9 +17,10 @@
 # A token is built into the app's Info.plist, so keep that zip to yourself; --no-token leaves it
 # out, for a release anyone can download (scripts/release-work-mac.sh).
 #
-# It notarizes when the notarytool keychain profile NOTARY_PROFILE (default netnewslist-notary)
-# exists; the script prints the one-time command that creates it. Without one, or with
-# --no-notarize, the app is signed but not notarized, and Gatekeeper on the work Mac blocks it.
+# It notarizes when an App Store Connect Team API key is configured in NOTARY_CONFIG (default
+# ~/.config/apple-notary/config, with NOTARY_KEY_ID, NOTARY_ISSUER, and AuthKey_<KEY_ID>.p8; or
+# via NOTARY_KEY / NOTARY_KEY_ID / NOTARY_ISSUER, or an explicit NOTARY_PROFILE). Without one, or
+# with --no-notarize, the app is signed but not notarized, and Gatekeeper on the work Mac blocks it.
 # Output: build/Work.noindex/NetNewsList-Work.zip, the copy to install, and the app it holds.
 #
 # xcodebuild registers every app it builds with LaunchServices, and this one claims netnewslist://,
@@ -43,7 +44,8 @@ APP_ENTITLEMENTS="$WORK/NetNewsList-entitlements.plist"
 SETTINGS="$WORK/Settings.xcconfig"
 CONFIG="local-config.json"
 TEAM_ID="P4RDBS9676"
-NOTARY_PROFILE="${NOTARY_PROFILE:-netnewslist-notary}"
+# shellcheck source=scripts/notary-auth.sh
+source "$ROOT/scripts/notary-auth.sh"
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
 fail() {
@@ -229,32 +231,42 @@ echo "  Sync:        $TRANSPORT (CloudKit Web Services, $ENVIRONMENT environment
 NOTARIZED=0
 if [ "$NOTARIZE" -eq 0 ]; then
     warn "Not notarizing (--no-notarize)."
-elif PROFILE_ERROR=$(xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" 2>&1 >/dev/null); then
-    echo "▸ Notarizing with the \"$NOTARY_PROFILE\" profile (usually a few minutes)…"
-    ditto -c -k --keepParent "$APP" "$NOTARY_ZIP"
-    # Goes by the status in the output rather than notarytool's exit status, so a rejected app's
-    # log is shown either way.
-    RESULT=$(xcrun notarytool submit "$NOTARY_ZIP" --keychain-profile "$NOTARY_PROFILE" --wait \
-        --output-format json) || true
-    rm -f "$NOTARY_ZIP"
-    SUBMISSION=$(plutil -extract id raw -o - - <<<"$RESULT" 2>/dev/null || true)
-    STATUS=$(plutil -extract status raw -o - - <<<"$RESULT" 2>/dev/null || true)
-    if [ "$STATUS" != "Accepted" ]; then
-        [ -z "$SUBMISSION" ] || xcrun notarytool log "$SUBMISSION" --keychain-profile "$NOTARY_PROFILE" >&2 || true
-        [ -n "$STATUS" ] || fail "notarytool couldn't notarize the app${RESULT:+: $RESULT}"
-        fail "Notarization finished as \"$STATUS\" (submission ${SUBMISSION:-unknown}); the log is above."
-    fi
-    echo "▸ Stapling the ticket…"
-    xcrun stapler staple "$APP"
-    spctl --assess --type execute -vv "$APP" || fail "Gatekeeper rejects the notarized app."
-    NOTARIZED=1
 else
-    # notarytool's own message tells a missing profile from, say, no network.
-    warn "Can't notarize with the notarytool profile \"$NOTARY_PROFILE\": $(grep -m1 . <<<"$PROFILE_ERROR" || echo "notarytool failed.")"
-    echo "  If the profile doesn't exist yet, create it once with:" >&2
-    echo "    xcrun notarytool store-credentials $NOTARY_PROFILE --apple-id <your Apple ID> --team-id $TEAM_ID" >&2
-    echo "  It asks for an app-specific password (account.apple.com › Sign-In and Security ›" >&2
-    echo "  App-Specific Passwords). Then run this script again." >&2
+    NOTARY_LOAD_STATUS=0
+    load_notary_auth || NOTARY_LOAD_STATUS=$?
+    if [ "$NOTARY_LOAD_STATUS" -eq 0 ]; then
+        if AUTH_ERROR=$(xcrun notarytool history "${NOTARY_AUTH[@]}" 2>&1 >/dev/null); then
+            echo "▸ Notarizing with $NOTARY_DESC (usually a few minutes)…"
+            ditto -c -k --keepParent "$APP" "$NOTARY_ZIP"
+            # Goes by the status in the output rather than notarytool's exit status, so a rejected app's
+            # log is shown either way.
+            RESULT=$(xcrun notarytool submit "$NOTARY_ZIP" "${NOTARY_AUTH[@]}" --wait \
+                --output-format json) || true
+            rm -f "$NOTARY_ZIP"
+            SUBMISSION=$(plutil -extract id raw -o - - <<<"$RESULT" 2>/dev/null || true)
+            STATUS=$(plutil -extract status raw -o - - <<<"$RESULT" 2>/dev/null || true)
+            if [ "$STATUS" != "Accepted" ]; then
+                if [ -n "$SUBMISSION" ]; then
+                    xcrun notarytool log "$SUBMISSION" "${NOTARY_AUTH[@]}" >&2 || true
+                fi
+                [ -n "$STATUS" ] || fail "notarytool couldn't notarize the app${RESULT:+: $RESULT}"
+                fail "Notarization finished as \"$STATUS\" (submission ${SUBMISSION:-unknown}); the log is above."
+            fi
+            echo "▸ Stapling the ticket…"
+            xcrun stapler staple "$APP"
+            spctl --assess --type execute -vv "$APP" || fail "Gatekeeper rejects the notarized app."
+            NOTARIZED=1
+        else
+            # notarytool's own message tells bad credentials from, say, no network.
+            warn "Can't notarize with $NOTARY_DESC: $(grep -m1 . <<<"$AUTH_ERROR" || echo "notarytool failed.")"
+            print_notary_setup_hint
+        fi
+    elif [ "$NOTARY_LOAD_STATUS" -eq 2 ]; then
+        fail "$NOTARY_ERROR"
+    else
+        warn "Can't notarize: $NOTARY_ERROR"
+        print_notary_setup_hint
+    fi
 fi
 if [ "$NOTARIZED" -eq 0 ]; then
     warn "The app is signed but not notarized: Gatekeeper on the work Mac blocks it until it's notarized."
