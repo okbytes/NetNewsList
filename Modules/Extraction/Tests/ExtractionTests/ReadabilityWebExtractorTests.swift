@@ -132,4 +132,70 @@ import Testing
 		#expect(first.hasReadableContent)
 		#expect(second.contentHTML?.contains("maxSize") == true)
 	}
+
+	@Test func recirculationBlocksAreRemovedBeforeReadability() async throws {
+		let html = """
+		<!doctype html>
+		<html>
+		<head><title>Inspecting Restaurants</title></head>
+		<body>
+			<main>
+				<article id="story">
+					<h1>Inspecting Restaurants</h1>
+					<section name="articleBody">
+						<p>Inspectors visit hundreds of restaurants anonymously every year before deciding which ones earn recognition.</p>
+						<p>Former employees describe long days on the road, strict expense rules, and carefully guarded identities across every region.</p>
+						<figure><img src="https://cdn.example.com/article-photo.jpg" alt="Article photo"><figcaption>Real article caption.</figcaption></figure>
+					</section>
+					<section aria-labelledby="recirculation-title" data-testid="recirculation" id="bottom-sheet-sensor">
+						<h2 id="recirculation-title">Related Content</h2>
+						<section data-testid="recirc-package">
+							<h3>More in Food</h3>
+							<ul>
+								<li><div data-testid="recirc-item"><figure><img src="https://cdn.example.com/pasta.jpg" alt="Midnight pasta"><figcaption>Photographer Credit</figcaption></figure></div></li>
+							</ul>
+						</section>
+					</section>
+					<div data-testid="onsite-messaging-unit-dock" id="dock-container"><p>Shared with you by a subscriber</p></div>
+					<div data-testid="ContentFooterBottom">
+						<header>Read More</header>
+						<div data-item="{}"><a data-component-type="recirc-river" data-recirc-id="item-hed-1" href="https://example.com/other"><p>Unrelated Magazine Story</p></a><p>A summary for an unrelated story.</p></div>
+					</div>
+					<div data-item="{}"><a data-recirc-id="standalone-card" href="https://example.com/third"><p>Standalone Recirc Card</p></a><p>Extra card copy.</p></div>
+				</article>
+			</main>
+		</body>
+		</html>
+		"""
+		let page = try await extractor.extract(html: html, url: try #require(URL(string: "https://news.example.com/story")))
+		let content = try #require(page.contentHTML)
+		#expect(page.hasReadableContent)
+		#expect(content.contains("Inspectors visit hundreds of restaurants"))
+		#expect(content.contains("https://cdn.example.com/article-photo.jpg"))
+		for removed in ["Related Content", "More in Food", "pasta.jpg", "Photographer Credit", "Shared with you by a subscriber", "Unrelated Magazine Story", "Standalone Recirc Card"] {
+			#expect(!content.contains(removed), "unexpectedly kept \(removed)")
+		}
+	}
+
+	@Test func recirculationGuardKeepsArticleWrappedInRecircAttribute() async throws {
+		let html = """
+		<!doctype html>
+		<html>
+		<head><title>Protected Story</title></head>
+		<body>
+			<div data-testid="recirc-page-shell">
+				<h1>Protected Story</h1>
+				<section name="articleBody">
+					<p>This paragraph lives inside an outer wrapper that happens to carry a misleading data-testid attribute, so it must survive extraction.</p>
+					<p>A second paragraph ensures Readability sees enough prose to keep the entire story body intact.</p>
+				</section>
+			</div>
+		</body>
+		</html>
+		"""
+		let page = try await extractor.extract(html: html, url: try #require(URL(string: "https://example.com/protected")))
+		let content = try #require(page.contentHTML)
+		#expect(page.hasReadableContent)
+		#expect(content.contains("misleading data-testid attribute"))
+	}
 }

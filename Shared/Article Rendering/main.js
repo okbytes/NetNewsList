@@ -422,9 +422,42 @@ function removeInstapaperIgnoreElements() {
 	document.querySelectorAll(".instapaper_ignore").forEach(element => element.remove());
 }
 
+// Pages saved before prepare.js stripped publisher recirculation blocks ("More in …",
+// "Read More", floating subscriber docks) still carry those containers in their stored
+// HTML. Drop them before image rewriting and reading-position indexing run.
+function removeRecirculation() {
+	const body = document.querySelector("div.articleBody");
+	if (!body) {
+		return;
+	}
+	const isProtected = (element) =>
+		element === body ||
+		!body.contains(element) ||
+		element.matches("html, body, main, article") ||
+		Boolean(element.querySelector("main, h1, section[name='articleBody'], article#story, .x-article-body"));
+	const containers = body.querySelectorAll([
+		"[data-testid*='recirc' i]",
+		"[aria-labelledby*='recirc' i]",
+		"[data-testid='ContentFooterBottom']",
+		"[data-testid^='onsite-messaging-']"
+	].join(", "));
+	for (const element of containers) {
+		if (!isProtected(element)) {
+			element.remove();
+		}
+	}
+	for (const item of body.querySelectorAll("[data-component-type*='recirc' i], [data-recirc-id]")) {
+		const target = item.closest("[data-item]") || item;
+		if (!isProtected(target)) {
+			target.remove();
+		}
+	}
+}
+
 function processPage() {
 	// stripStyles must run first — wrapFrames sets aspect-ratio on fixed-size iframes, which stripStyles would remove.
 	stripStyles();
+	removeRecirculation();
 	wrapFrames();
 	wrapTables();
 	inlineVideos();

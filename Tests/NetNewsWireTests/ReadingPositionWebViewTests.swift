@@ -325,4 +325,36 @@ import Testing
 		#expect(edited == false)
 		#expect(messages.samples[ObjectIdentifier(webView)]?.count == 1)
 	}
+
+	@Test func savedRecirculationBlocksAreRemovedOnRender() async throws {
+		let body = """
+		<article id="story">
+			<section name="articleBody">
+				<p id="real-copy">The real story ends here.</p>
+				<figure><img id="real-img" src="https://cdn.example.com/story.jpg" alt="Story"></figure>
+			</section>
+			<section aria-labelledby="recirculation-title" data-testid="recirculation" id="bottom-sheet-sensor">
+				<h2 id="recirculation-title">Related Content</h2>
+				<div data-testid="recirc-item"><figure><img src="https://cdn.example.com/thumb.jpg" alt="Thumb"></figure></div>
+			</section>
+			<div data-testid="onsite-messaging-unit-dock" id="dock-container"><p>Shared with you by a Times subscriber</p></div>
+			<div data-testid="ContentFooterBottom">
+				<header>Read More</header>
+				<div data-item="{}"><a data-component-type="recirc-river" data-recirc-id="item-hed-1" href="https://example.com/other"><p>Other Story</p></a></div>
+			</div>
+		</article>
+		"""
+		let webView = try await render(width: 370, body: body)
+		let result = try await webView.evaluateJavaScript("""
+			JSON.stringify({
+				hasRealCopy: !!document.getElementById('real-copy'),
+				imgCount: document.querySelectorAll('#bodyContainer img').length,
+				hasRecirc: !!document.querySelector('[data-testid="recirculation"], [data-testid="onsite-messaging-unit-dock"], [data-testid="ContentFooterBottom"], [data-recirc-id]')
+			})
+			""") as? String
+		let json = try #require(result.flatMap { try JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] })
+		#expect(json["hasRealCopy"] as? Bool == true)
+		#expect(json["imgCount"] as? Int == 1)
+		#expect(json["hasRecirc"] as? Bool == false)
+	}
 }

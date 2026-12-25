@@ -118,3 +118,36 @@ import Articles
 		#expect(ExtractedContentFormatter.storedHTML(forSuppliedBody: " \n ") == nil)
 	}
 }
+
+@Suite struct ExtractedTitleTests {
+
+	@Test func normalPageKeepsExistingTitleAndStripsSiteName() {
+		let title = ExtractedContentFormatter.extractedTitle(articleTitle: "Spending your effort / claude.dev Blog",
+															 pageTitle: "Fallback Title",
+															 siteName: "claude.dev Blog",
+															 prefersPageTitle: false)
+		#expect(title == "Spending your effort")
+	}
+
+	@Test func xPagePrefersExtractedTitleOverBrowserPlaceholder() {
+		let fromPlaceholder = ExtractedContentFormatter.extractedTitle(articleTitle: "X",
+																	   pageTitle: "The new set of problems for engineers to solve",
+																	   siteName: "X",
+																	   prefersPageTitle: true)
+		#expect(fromPlaceholder == "The new set of problems for engineers to solve")
+
+		let fromStatusTitle = ExtractedContentFormatter.extractedTitle(articleTitle: "Addy Osmani on X: \"Critical thinking when agents do the work\"",
+																	   pageTitle: "Critical thinking when agents do the work",
+																	   siteName: "X",
+																	   prefersPageTitle: true)
+		#expect(fromStatusTitle == "Critical thinking when agents do the work")
+	}
+
+	@Test func xPageFallsBackToExistingTitleWhenExtractedTitleIsMissing() {
+		let title = ExtractedContentFormatter.extractedTitle(articleTitle: "Saved Title",
+															 pageTitle: nil,
+															 siteName: "X",
+															 prefersPageTitle: true)
+		#expect(title == "Saved Title")
+	}
+}

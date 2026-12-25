@@ -316,8 +316,8 @@ const netNewsListX = (() => {
 		const title = titleElement ? titleElement.textContent.trim() : null;
 		return {
 			url: location.href,
-			title: title || (author ? titleText(author) : null),
-			byline: author ? (author.name ? `${author.name} (@${author.handle})` : `@${author.handle}`) : null,
+			title: title || (author && author.handle ? titleText(author) : null),
+			byline: author && author.handle ? (author.name ? `${author.name} (@${author.handle})` : `@${author.handle}`) : null,
 			content: content,
 			textLength: text.length,
 			excerpt: text.slice(0, 200),
@@ -325,6 +325,38 @@ const netNewsListX = (() => {
 			lang: body.getAttribute("lang") || null,
 			publishedTime: author ? author.publishedTime : null,
 			leadImage: coverURL
+		};
+	}
+
+	// Standalone X Article pages (/<handle>/article/<id>) render .x-article-body with
+	// no enclosing <article> element for parsePost(), so read the author from the URL
+	// and header profile link and the publication time from <time datetime>, outside the body.
+	function standaloneArticleAuthor(root, body) {
+		const match = location.pathname.match(/^\/([A-Za-z0-9_]+)\/article\/(\d+)/);
+		let handle = match && match[1].toLowerCase() !== "i" ? match[1] : null;
+		const outside = (selector) => [...root.querySelectorAll(selector)].filter((element) => !body.contains(element));
+		let name = null;
+		if (handle) {
+			for (const anchor of outside("a[href]")) {
+				const href = anchor.getAttribute("href") || "";
+				const text = anchor.textContent.trim();
+				if (text && !text.startsWith("@") && href.toLowerCase() === `/${handle.toLowerCase()}`) {
+					handle = href.slice(1);
+					name = text;
+					break;
+				}
+			}
+		}
+		const timeElement = outside("time[datetime]")[0] || null;
+		const publishedTime = timeElement ? (timeElement.getAttribute("datetime") || "").trim() || null : null;
+		if (!handle && !publishedTime) {
+			return null;
+		}
+		return {
+			handle: handle,
+			name: name,
+			publishedTime: publishedTime,
+			plainText: ""
 		};
 	}
 
@@ -353,8 +385,13 @@ const netNewsListX = (() => {
 	function extract(statusID) {
 		if (!statusID) {
 			const body = articleBody(document);
-			const authorElement = body && body.closest("article");
-			return body ? articleContent(authorElement || document, authorElement ? parsePost(authorElement) : null) : null;
+			if (!body) {
+				return null;
+			}
+			const authorElement = body.closest("article");
+			const author = (authorElement && parsePost(authorElement))
+				|| standaloneArticleAuthor(authorElement || document.querySelector("main") || document, body);
+			return articleContent(authorElement || document, author);
 		}
 		// The header copy of the shared post comes first; keeping each post's last
 		// occurrence puts it back in its place in the conversation.

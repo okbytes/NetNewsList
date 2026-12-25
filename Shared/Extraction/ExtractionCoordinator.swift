@@ -377,7 +377,10 @@ private extension ExtractionCoordinator {
 			guard let page, hasContent else {
 				throw ExtractionError.noReadableContent
 			}
-			let title = ExtractedContentFormatter.storedTitle(article.title ?? page.title, siteName: page.siteName)
+			let title = ExtractedContentFormatter.extractedTitle(articleTitle: article.title,
+																 pageTitle: page.title,
+																 siteName: page.siteName,
+																 prefersPageTitle: xPage != nil)
 			let content = ReadingListContent(title: title == article.title ? nil : title,
 											 contentHTML: ExtractedContentFormatter.storedHTML(for: page),
 											 summary: page.excerpt,

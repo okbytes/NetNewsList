@@ -33,6 +33,14 @@ enum ExtractedContentFormatter {
 		return "<p class=\"netNewsListSource\"><small>\(sourceLine)</small></p>\n\(contentHTML)"
 	}
 
+	/// The title to store once extraction finishes. X pages prefer the extracted title,
+	/// since browsers and share sheets often pass placeholders like "X" or "Author on X: …"
+	/// instead of an X Article's heading.
+	static func extractedTitle(articleTitle: String?, pageTitle: String?, siteName: String?, prefersPageTitle: Bool = false) -> String? {
+		let chosen = prefersPageTitle ? (pageTitle ?? articleTitle) : (articleTitle ?? pageTitle)
+		return storedTitle(chosen, siteName: siteName)
+	}
+
 	/// The title without the site's name after it ("Spending your effort / claude.dev Blog"),
 	/// as page titles and Safari's shared titles usually carry it. Unchanged when the page
 	/// names no site or the title doesn't end with it.

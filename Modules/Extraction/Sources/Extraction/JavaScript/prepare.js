@@ -90,7 +90,35 @@ function netNewsListJoinCodeLines(doc) {
 	}
 }
 
+// News and magazine sites append "More in …" / "Read More" / "Editors' Picks"
+// recirculation grids and floating subscriber docks marked with data-* or
+// aria-labelledby attributes that Readability's class/id heuristics miss. Drop
+// those containers before Readability runs, leaving anything that wraps the article.
+function netNewsListRemoveRecirculation(doc) {
+	const isProtected = (element) =>
+		element.matches("html, body, main, article") ||
+		Boolean(element.querySelector("main, h1, section[name='articleBody'], article#story, .x-article-body"));
+	const containers = doc.querySelectorAll([
+		"[data-testid*='recirc' i]",
+		"[aria-labelledby*='recirc' i]",
+		"[data-testid='ContentFooterBottom']",
+		"[data-testid^='onsite-messaging-']"
+	].join(", "));
+	for (const element of containers) {
+		if (!isProtected(element)) {
+			element.remove();
+		}
+	}
+	for (const item of doc.querySelectorAll("[data-component-type*='recirc' i], [data-recirc-id]")) {
+		const target = item.closest("[data-item]") || item;
+		if (!isProtected(target)) {
+			target.remove();
+		}
+	}
+}
+
 function netNewsListPrepareDocument(doc) {
+	netNewsListRemoveRecirculation(doc);
 	netNewsListRemoveLayoutClasses(doc);
 	netNewsListRebuildEmbeddedTweets(doc);
 	netNewsListJoinCodeLines(doc);
