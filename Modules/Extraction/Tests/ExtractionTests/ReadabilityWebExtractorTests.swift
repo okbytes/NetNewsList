@@ -11,18 +11,19 @@ import Testing
 
 	private static var didStartWebKit = false
 
-	private let extractor = ReadabilityWebExtractor()
+	/// Shared, as in the app: a new extractor starts new WebKit processes, over two seconds in the simulator.
+	private static let extractor = ReadabilityWebExtractor()
 
 	init() async {
 		// On a CI simulator the first web views in the process can take longer than the extractor's
-		// timeout to start, sometimes more than a minute. Throwaway extractions absorb that: up to
+		// timeout to start, sometimes more than a minute. Warm-up extractions absorb that: up to
 		// eight (about two and a half minutes), until one comes back.
 		guard !Self.didStartWebKit, let url = URL(string: "https://example.com/") else {
 			return
 		}
 		Self.didStartWebKit = true
 		for _ in 0..<8 {
-			if (try? await ReadabilityWebExtractor().extract(html: "<p>Warm-up</p>", url: url)) != nil {
+			if (try? await Self.extractor.extract(html: "<p>Warm-up</p>", url: url)) != nil {
 				break
 			}
 		}
@@ -32,7 +33,7 @@ import Testing
 		let fileURL = try #require(Bundle.module.url(forResource: fixture, withExtension: "html", subdirectory: "Fixtures"))
 		let html = try String(contentsOf: fileURL, encoding: .utf8)
 		let pageURL = try #require(URL(string: url))
-		return try await extractor.extract(html: html, url: pageURL)
+		return try await Self.extractor.extract(html: html, url: pageURL)
 	}
 
 	@Test func newsArticle() async throws {
@@ -121,7 +122,7 @@ import Testing
 	@Test func veryLongPage() async throws {
 		let paragraph = "<p>" + String(repeating: "A sentence long enough to count as article text, repeated many times. ", count: 20) + "</p>\n"
 		let html = "<html><head><title>Very Long</title></head><body><article><h1>Very Long</h1>" + String(repeating: paragraph, count: 1_500) + "</article></body></html>"
-		let page = try await extractor.extract(html: html, url: try #require(URL(string: "https://example.com/long")))
+		let page = try await Self.extractor.extract(html: html, url: try #require(URL(string: "https://example.com/long")))
 		let content = try #require(page.contentHTML)
 		#expect(content.count > 1_000_000)
 	}
@@ -167,7 +168,7 @@ import Testing
 		</body>
 		</html>
 		"""
-		let page = try await extractor.extract(html: html, url: try #require(URL(string: "https://news.example.com/story")))
+		let page = try await Self.extractor.extract(html: html, url: try #require(URL(string: "https://news.example.com/story")))
 		let content = try #require(page.contentHTML)
 		#expect(page.hasReadableContent)
 		#expect(content.contains("Inspectors visit hundreds of restaurants"))
@@ -193,7 +194,7 @@ import Testing
 		</body>
 		</html>
 		"""
-		let page = try await extractor.extract(html: html, url: try #require(URL(string: "https://example.com/protected")))
+		let page = try await Self.extractor.extract(html: html, url: try #require(URL(string: "https://example.com/protected")))
 		let content = try #require(page.contentHTML)
 		#expect(page.hasReadableContent)
 		#expect(content.contains("misleading data-testid attribute"))
