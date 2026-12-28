@@ -16,8 +16,8 @@ xcodebuild test -project NetNewsWire.xcodeproj -scheme NetNewsWire -testPlan Net
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= DEVELOPMENT_TEAM= \
   PROVISIONING_PROFILE_SPECIFIER= 'EXCLUDED_SOURCE_FILE_NAMES=$(inherited) *.applescript'
 
-xcodebuild test -project NetNewsWire.xcodeproj -scheme NetNewsWire-iOS -testPlan NetNewsWire-iOS \
-  -destination "platform=iOS Simulator,name=NetNewsList" -derivedDataPath /tmp/nnl-ios-dd \
+nsim exec NetNewsList -- xcodebuild test -project NetNewsWire.xcodeproj -scheme NetNewsWire-iOS \
+  -testPlan NetNewsWire-iOS -destination '{destination}' -derivedDataPath /tmp/nnl-ios-dd \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= DEVELOPMENT_TEAM= \
   PROVISIONING_PROFILE_SPECIFIER=
 ```
