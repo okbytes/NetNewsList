@@ -34,11 +34,18 @@ existing="$(bundle_id "$DEST")"
 [ -z "$existing" ] || [ "$existing" = "$BUNDLE_ID" ] ||
     fail "$DEST is $existing, not the work copy. This script installs only the work copy."
 
+tag="${1:-$(gh release view --repo "$REPO" --json tagName -q .tagName)}"
+if [ "$(plutil -extract CFBundleShortVersionString raw "$DEST/Contents/Info.plist" 2>/dev/null)" = "${tag#v}" ] &&
+    codesign --verify --deep --strict "$DEST" 2>/dev/null; then
+    echo "✓ NetNewsList ${tag#v} is already installed"
+    exit 0
+fi
+
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-echo "▸ Downloading ${1:-the latest release}…"
-gh release download ${1:+"$1"} --repo "$REPO" --pattern 'NetNewsList-Work-*.zip' --dir "$WORK"
+echo "▸ Downloading NetNewsList ${tag}…"
+gh release download "$tag" --repo "$REPO" --pattern 'NetNewsList-Work-*.zip' --dir "$WORK"
 ZIP="$(ls "$WORK"/NetNewsList-Work-*.zip)"
 ditto -x -k "$ZIP" "$WORK"
 APP="$WORK/NetNewsList.app"
