@@ -1,6 +1,7 @@
 #!/bin/bash
-# Build NetNewsList (Release, development-signed) and install it as ~/Applications/NetNewsList.app.
+# Build NetNewsList (Release, development-signed) and install it as /Applications/NetNewsList.app.
 # Usage: scripts/install-mac.sh [--no-pull]
+# scripts/install-mac-user.sh installs into ~/Applications instead.
 #
 # This is the copy for everyday use. The Debug build Xcode runs is "NetNewsList Dev"; both read
 # and write the same iCloud data (the CloudKit Development environment), and only this one answers
@@ -18,7 +19,15 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 DERIVED="build/ReleaseDerivedData.noindex"
-DEST="$HOME/Applications/NetNewsList.app"
+APP_NAME="NetNewsList.app"
+# install-mac-user.sh sets APPLICATIONS_DIR to ~/Applications. A copy already there is updated in place.
+if [ -z "${APPLICATIONS_DIR:-}" ]; then
+    APPLICATIONS_DIR="/Applications"
+    if [ ! -e "/Applications/$APP_NAME" ] && [ -e "$HOME/Applications/$APP_NAME" ]; then
+        APPLICATIONS_DIR="$HOME/Applications"
+    fi
+fi
+DEST="$APPLICATIONS_DIR/$APP_NAME"
 BUNDLE_ID="eitherslice.NetNewsList"
 DEV_BUNDLE_ID="eitherslice.NetNewsList-DEBUG"
 DATA_PATH="Library/Application Support/NetNewsList"
@@ -65,6 +74,10 @@ list_counts() {
 security find-identity -p codesigning -v | grep -q '"Apple Development' ||
     fail "No Apple Development certificate. Sign in to Xcode (Settings › Accounts)."
 
+mkdir -p "$APPLICATIONS_DIR"
+[ -w "$APPLICATIONS_DIR" ] ||
+    fail "Can't write to $APPLICATIONS_DIR. Use scripts/install-mac-user.sh to install into ~/Applications."
+
 PORT=0
 if [ -e "$PORT_PENDING" ] || { [ -e "$DEV_DATA/$DATA_PATH/Accounts" ] && [ ! -e "$REL_DATA/$DATA_PATH/Accounts" ]; }; then
     PORT=1
@@ -93,7 +106,6 @@ if [ -e "$DEST" ]; then
         fail "$DEST isn't this app; move it away first."
 fi
 echo "▸ Installing $DEST"
-mkdir -p "$HOME/Applications"
 rm -rf "$DEST"
 ditto "$BUILT" "$DEST"
 # xcodebuild registers every app it builds; only the installed copy should answer netnewslist:// links.

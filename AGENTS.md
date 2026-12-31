@@ -27,7 +27,7 @@ nsim exec NetNewsList -- xcodebuild test -project NetNewsWire.xcodeproj -scheme 
 
 ## Safety and conventions
 
-- Unsigned processes trap if `CKContainer` is created (`Platform.isRunningUnitTests` avoids CloudKit). Never launch signed apps, `scripts/mine.sh`, `scripts/install-mac.sh`, `scripts/release-work-mac.sh`, or `-NetNewsListICloudTransport web` without asking — they touch real iCloud data, user installs, or public GitHub releases. Never open `scripts/build-work-mac.sh`'s output on this Mac (it claims `netnewslist://`).
+- Unsigned processes trap if `CKContainer` is created (`Platform.isRunningUnitTests` avoids CloudKit). Never launch signed apps, `scripts/mine.sh`, `scripts/install-mac.sh`, `scripts/install-mac-user.sh`, `scripts/release-work-mac.sh`, or `-NetNewsListICloudTransport web` without asking — they touch real iCloud data, user installs, or public GitHub releases. Never open `scripts/build-work-mac.sh`'s output on this Mac (it claims `netnewslist://`).
 - Keep `origin` (`okbytes/NetNewsList`, public) as the only remote. Never commit `local-config.json` or licensed fonts.
 - Commit messages: one plain sentence, no agent attribution lines.
 - UI behavior is not covered by device tests; record manual device checks for the user in `TODO-Brett.md`.

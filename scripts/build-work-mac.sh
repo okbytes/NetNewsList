@@ -24,7 +24,7 @@
 # Output: build/Work.noindex/NetNewsList-Work.zip, the copy to install, and the app it holds.
 #
 # xcodebuild registers every app it builds with LaunchServices, and this one claims netnewslist://,
-# which on this Mac must keep opening ~/Applications/NetNewsList.app (scripts/install-mac.sh). The script unregisters every copy under build/ when it ends, even after
+# which on this Mac must keep opening the NetNewsList.app that scripts/install-mac.sh installed. The script unregisters every copy under build/ when it ends, even after
 # a failure, and checks where netnewslist:// links go. Never open build/Work.noindex/NetNewsList.app here.
 set -euo pipefail
 
