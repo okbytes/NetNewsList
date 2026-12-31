@@ -679,6 +679,10 @@ private extension MainTimelineViewController {
 		}
 		layout.configuration.contentInsetsReference = .safeArea
 		collectionView?.collectionViewLayout = layout
+		if #available(iOS 26, *) {
+			// Keep the progressive blur behind the title bar as rows scroll underneath.
+			collectionView?.topEdgeEffect.style = .soft
+		}
 	}
 
 	private func makeDataSource(_ collectionView: UICollectionView) -> UICollectionViewDiffableDataSource<Int, Article> {

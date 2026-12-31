@@ -45,3 +45,5 @@ Only if you ever ship a TestFlight or App Store build (Plan.md, 2026-10-09: the 
 - [ ] Check recirculation cleanup and X Article metadata on updated Mac and iPhone builds (2026-12-24):
   - Open the already-saved Michelin NYTimes article and New Yorker “The Age of Instagram Face” without re-saving: the trailing “Related Content” thumbnails, “Shared with you by a Times subscriber” dock, and “Read More” cards should be gone.
   - Retry Saving Page on an already-saved X Article whose title was stuck as “X” or “Author on X: …” (or save a new `/<handle>/article/<id>` link): verify the Article's own title, author byline, and publication date appear.
+
+- [ ] Check the soft top scroll-edge blur on iPhone in Queue and Archive (2026-12-30): scroll rows underneath the title bar in light and dark mode (including after opening and returning from an article) and verify a smooth progressive glassy blur behind the title and count chip with no hard cutoff or opaque bar edge.
