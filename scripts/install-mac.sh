@@ -97,7 +97,7 @@ fi
 echo "▸ Building NetNewsList (Release)…"
 xcodebuild -project NetNewsWire.xcodeproj -scheme NetNewsWire -configuration Release \
     -derivedDataPath "$DERIVED" -destination "platform=macOS,arch=arm64" \
-    -allowProvisioningUpdates build -quiet
+    -allowProvisioningUpdates -allowProvisioningDeviceRegistration build -quiet
 BUILT="$DERIVED/Build/Products/Release/NetNewsList.app"
 
 quit_app "$BUNDLE_ID" "NetNewsList"
