@@ -47,3 +47,8 @@ Only if you ever ship a TestFlight or App Store build (Plan.md, 2026-10-09: the 
   - Retry Saving Page on an already-saved X Article whose title was stuck as “X” or “Author on X: …” (or save a new `/<handle>/article/<id>` link): verify the Article's own title, author byline, and publication date appear.
 
 - [ ] Check the soft top scroll-edge blur on iPhone in Queue and Archive (2026-12-30): scroll rows underneath the title bar in light and dark mode (including after opening and returning from an article) and verify a smooth progressive glassy blur behind the title and count chip with no hard cutoff or opaque bar edge.
+
+- [ ] Check the new SwiftUI iOS Settings screen on iPhone and iPad (2027-01-01):
+  - On iPhone from Queue and Archive (`…` → Settings): verify it pushes with a large title, minimal chevron Back, true-black dark mode, aligned icons (`Article Text Size`, `Sort Articles` Oldest First / Newest First picker, `Activity Log`, `Error Log`, `Reset iCloud Sync`), and returns cleanly to the Queue/Archive title bar.
+  - On iPhone while reading an article (`⌘,`) and on iPad: verify it opens as a form sheet with a glass Close button, and that Activity Log and Error Log push cleanly inside it with inline titles and `doc.on.doc` Copy buttons.
+  - Check light mode, dark mode, largest Dynamic Type size, rotating a Max iPhone / resizing an iPad window with Settings open, and tapping a widget while Settings is open.

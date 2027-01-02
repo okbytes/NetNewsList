@@ -62,11 +62,14 @@ struct ArticleTextSizePicker: View {
 	@AppStorage(ArticleTextSize.key) private var size = ArticleTextSize.large.rawValue
 
 	var body: some View {
-		Picker("Article text size", selection: $size) {
+		Picker(selection: $size) {
 			ForEach(ArticleTextSize.allCases) { size in
 				Text(size.label(relativeTo: medium)).tag(size.rawValue)
 			}
+		} label: {
+			Label(NSLocalizedString("Article Text Size", comment: "Article Text Size"), systemImage: "textformat.size")
 		}
+		.pickerStyle(.menu)
 		.onChange(of: size) {
 			NotificationCenter.default.post(name: ArticleTextSize.didChange, object: nil)
 		}

@@ -17,10 +17,6 @@ extension UIStoryboard {
 		UIStoryboard(name: "Main", bundle: nil)
 	}
 
-	public static var settings: UIStoryboard {
-		UIStoryboard(name: "Settings", bundle: nil)
-	}
-
 	public func instantiateController<T>(ofType type: T.Type = T.self) -> T where T: UIViewController {
 		let storyboardId = String(describing: type)
 		guard let viewController = instantiateViewController(withIdentifier: storyboardId) as? T else {

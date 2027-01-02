@@ -17,26 +17,30 @@ struct ActivityLogView: View {
 	@State private var plainText = ""
 
 	var body: some View {
-		VStack(spacing: 0) {
+		Group {
 			if isEmpty {
 				ContentUnavailableView(NSLocalizedString("No Activity Logged", comment: "Activity log empty state"), systemImage: "checkmark.circle")
 					.frame(maxWidth: .infinity, maxHeight: .infinity)
 			} else {
-				privacyWarning
-				Divider()
 				ScrollView {
-					Text(attributedText)
-						.font(.system(.body, design: .monospaced))
-						.textSelection(.enabled)
-						.frame(maxWidth: .infinity, alignment: .leading)
-						.padding()
+					VStack(alignment: .leading, spacing: 0) {
+						privacyWarning
+						Divider()
+						Text(attributedText)
+							.font(.system(.body, design: .monospaced))
+							.textSelection(.enabled)
+							.frame(maxWidth: .infinity, alignment: .leading)
+							.padding()
+					}
 				}
+				.softTopScrollEdge()
 			}
 		}
 		.navigationTitle(NSLocalizedString("Activity Log", comment: "Activity Log screen title"))
+		.navigationBarTitleDisplayMode(.inline)
 		.toolbar {
 			ToolbarItem(placement: .topBarTrailing) {
-				Button("Copy Contents") {
+				Button(NSLocalizedString("Copy Contents", comment: "Copy Contents"), systemImage: "doc.on.doc") {
 					UIPasteboard.general.string = plainText
 				}
 				.disabled(isEmpty)

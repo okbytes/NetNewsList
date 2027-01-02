@@ -40,6 +40,8 @@ enum ShowFeedName {
 	private let queueViewController: MainTimelineViewController?
 	/// The Archive, while it's pushed over the Queue.
 	private var archiveViewController: MainTimelineViewController?
+	/// Settings while pushed on the list stack or presented in a form sheet.
+	private weak var settingsViewController: UIViewController?
 	/// The list on screen: `timelineFeed` and `articles` belong to it.
 	private var mainTimelineViewController: MainTimelineViewController? {
 		archiveViewController ?? queueViewController
@@ -476,13 +478,34 @@ enum ShowFeedName {
 	}
 
 	func showSettings() {
-		let settingsNavController = UIStoryboard.settings.instantiateInitialViewController() as! UINavigationController
-		let settingsViewController = settingsNavController.topViewController as! SettingsViewController
-		settingsNavController.modalPresentationStyle = .formSheet
-		// No Done button: the grabber says it's dismissed by pulling it down.
-		settingsNavController.sheetPresentationController?.prefersGrabberVisible = true
-		settingsViewController.presentingParentController = rootSplitViewController
-		rootSplitViewController.present(settingsNavController, animated: true)
+		if let existing = settingsViewController {
+			if existing.presentingViewController != nil || listNavigationController?.viewControllers.contains(existing) == true {
+				return
+			}
+		}
+
+		let host = UIHostingController(rootView: SettingsView())
+		host.title = NSLocalizedString("Settings", comment: "Settings")
+		host.navigationItem.backButtonDisplayMode = .minimal
+
+		let pushes = isRootSplitCollapsed
+			&& listNavigationController?.topViewController === mainTimelineViewController
+
+		if pushes, let navigationController = listNavigationController {
+			navigationController.navigationBar.prefersLargeTitles = true
+			host.navigationItem.largeTitleDisplayMode = .always
+			settingsViewController = host
+			navigationController.pushViewController(host, animated: true)
+		} else {
+			host.navigationItem.largeTitleDisplayMode = .never
+			host.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak host] _ in
+				host?.dismiss(animated: true)
+			})
+			let settingsNavController = UINavigationController(rootViewController: host)
+			settingsNavController.modalPresentationStyle = .formSheet
+			settingsViewController = settingsNavController
+			rootSplitViewController.present(settingsNavController, animated: true)
+		}
 	}
 
 	func showAddArticle(initialURL: String? = nil) {
@@ -610,17 +633,14 @@ enum ShowFeedName {
 	/// has launched from an external action (i.e., a widget tap, or
 	/// selecting an article via a notification).
 	///
-	/// The dismiss is only applicable if the view controller is
-	/// `SettingsViewController`, otherwise, this function does nothing.
+	/// The dismiss is only applicable if the presented view controller is
+	/// Settings; otherwise, this function does nothing.
 	func dismissIfLaunchingFromExternalAction() {
-		guard let presentedController = rootSplitViewController.presentedViewController else {
+		guard let presentedController = rootSplitViewController.presentedViewController,
+			  presentedController === settingsViewController else {
 			return
 		}
-
-		guard let settings = presentedController.children.first as? SettingsViewController else {
-			return
-		}
-		settings.dismiss(animated: true, completion: nil)
+		presentedController.dismiss(animated: true, completion: nil)
 	}
 
 }

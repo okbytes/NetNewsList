@@ -84,6 +84,7 @@ final class ArticleViewController: UIViewController {
 		navigationItem.standardAppearance = appearance
 		navigationItem.scrollEdgeAppearance = appearance
 		navigationItem.compactAppearance = appearance
+		navigationItem.largeTitleDisplayMode = .never
 
 		actionsBarButtonItem.accessibilityLabel = NSLocalizedString("Article Actions", comment: "Accessibility label")
 		// UIKit orders these from right to left.

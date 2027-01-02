@@ -18,26 +18,30 @@ struct ErrorLogView: View {
 	private static let maxEntries = 200
 
 	var body: some View {
-		VStack(spacing: 0) {
+		Group {
 			if entries.isEmpty {
 				ContentUnavailableView(NSLocalizedString("No Errors Logged", comment: "Error log empty state"), systemImage: "checkmark.circle")
 					.frame(maxWidth: .infinity, maxHeight: .infinity)
 			} else {
-				privacyWarning
-				Divider()
 				ScrollView {
-					Text(buildAttributedString(entries))
-						.font(.system(.body, design: .monospaced))
-						.textSelection(.enabled)
-						.frame(maxWidth: .infinity, alignment: .leading)
-						.padding()
+					VStack(alignment: .leading, spacing: 0) {
+						privacyWarning
+						Divider()
+						Text(buildAttributedString(entries))
+							.font(.system(.body, design: .monospaced))
+							.textSelection(.enabled)
+							.frame(maxWidth: .infinity, alignment: .leading)
+							.padding()
+					}
 				}
+				.softTopScrollEdge()
 			}
 		}
 		.navigationTitle("Error Log")
+		.navigationBarTitleDisplayMode(.inline)
 		.toolbar {
 			ToolbarItem(placement: .topBarTrailing) {
-				Button("Copy Contents") {
+				Button(NSLocalizedString("Copy Contents", comment: "Copy Contents"), systemImage: "doc.on.doc") {
 					UIPasteboard.general.string = plainText
 				}
 				.disabled(entries.isEmpty)
